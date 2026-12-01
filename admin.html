@@ -110,7 +110,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
 <body>
 <header><div class="in">
   <a href="/admin"><img src="/assets/logo/india-brazil-logo-white.svg" alt="India Brazil"></a>
-  <div class="who" id="who" hidden><a href="/admin-orcamentos" style="color:#fff;font-weight:600;text-decoration:none">Orçamentos</a><span id="whoEmail"></span><button class="btn btn-ghost btn-sm" id="logout" type="button">Sair</button></div>
+  <div class="who" id="who" hidden><a href="#/visitas" style="color:#fff;font-weight:600;text-decoration:none">Visitas</a><a href="/admin-orcamentos" style="color:#fff;font-weight:600;text-decoration:none">Orçamentos</a><span id="whoEmail"></span><button class="btn btn-ghost btn-sm" id="logout" type="button">Sair</button></div>
 </div></header>
 
 <main>
@@ -395,10 +395,60 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},0);
   }
 
-  // --- Rotas: #/IB-XXXX abre o detalhe ---
+  // --- Visitas da landing e do cadastro (tabela site_visits, docs/site-visits.sql) ---
+  var BR_TZ=/^America\/(Sao_Paulo|Bahia|Fortaleza|Recife|Maceio|Belem|Manaus|Cuiaba|Campo_Grande|Porto_Velho|Boa_Vista|Rio_Branco|Araguaina|Santarem|Noronha|Eirunepe)$/;
+  function region(tz){return !tz?"–":/^Asia\/(Kolkata|Calcutta)$/.test(tz)?"Índia":BR_TZ.test(tz)?"Brasil":tz.replace(/_/g," ");}
+  var SRC={direct:"Direto (digitou ou link salvo)",search:"Busca (Google etc.)",social:"Redes sociais / WhatsApp",referral:"Outro site",campaign:"Campanha (UTM)"};
+  var visitDays=3;
+  function when(v){return new Date(v).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});}
+  function countBy(rows,fn){var c={};rows.forEach(function(r){var k=fn(r);c[k]=(c[k]||0)+1;});return Object.keys(c).map(function(k){return [k,c[k]];}).sort(function(a,b){return b[1]-a[1];});}
+  function breakdown(title,pairs){
+    var max=Math.max.apply(null,[1].concat(pairs.map(function(p){return p[1];})));
+    return h("div",{class:"card"},[h("h3",null,title),pairs.length?h("table",{class:"tbl"},h("tbody",null,pairs.map(function(p){
+      return h("tr",null,[h("td",{style:"overflow-wrap:anywhere"},p[0]),h("td",{style:"width:40%;min-width:70px"},h("div",{style:"height:8px;border-radius:4px;background:var(--green);width:"+Math.max(4,Math.round(p[1]/max*100))+"%"})),h("td",{style:"text-align:right;font-weight:600"},p[1])]);
+    }))):h("p",{class:"muted"},"Nada no período.")]);
+  }
+  async function renderVisits(){
+    var d=$("detail");d.textContent="";show("detail");
+    var since=new Date(Date.now()-visitDays*864e5).toISOString();
+    var bar=h("div",{class:"bar"},[h("a",{class:"btn btn-ghost btn-sm",href:"#"},"← Cadastros"),h("b",{style:"margin-left:.4rem"},"Período:")].concat([1,3,7,30].map(function(n){
+      return h("button",{type:"button",class:"btn btn-sm"+(n===visitDays?"":" btn-ghost"),onclick:function(){visitDays=n;renderVisits().catch(fail);}},n===1?"24 horas":n+" dias");
+    })));
+    d.appendChild(h("div",{class:"head"},[h("div",null,[h("h1",null,"Visitas do site"),h("p",{class:"muted",style:"margin:.3rem 0 0"},"Landing (indiabrazil.com.br) e cadastro /register. Anônimo: sem nome, e-mail ou IP. A região vem do fuso horário do aparelho.")])]));
+    d.appendChild(bar);
+    var res=await Promise.all([
+      sb.from("site_visits").select("created_at,session,page,host,source,referrer,utm_source,utm_campaign,device,tz").gte("created_at",since).order("created_at",{ascending:false}).limit(5000),
+      sb.from("supplier_leads").select("created_at").gte("created_at",since)
+    ]);
+    var v=res[0];
+    if(v.error){d.appendChild(h("div",{class:"card empty"},/site_visits|relation|schema cache/.test(v.error.message||"")?"A contagem de visitas ainda não está ligada no banco. Rode docs/site-visits.sql no Supabase (SQL Editor → Run).":"Erro: "+v.error.message));return;}
+    var rows=v.data,sessions={},reg={};
+    rows.forEach(function(r){var k=r.session||r.created_at;sessions[k]=1;if(r.page==="/register")reg[k]=1;});
+    var leads=res[1].error?null:res[1].data.length;
+    var signups=all.filter(function(s){return s.created_at>=since;}).length;
+    d.appendChild(h("div",{class:"tiles"},[
+      [rows.length,"Páginas abertas"],[Object.keys(sessions).length,"Visitantes (sessões)"],[Object.keys(reg).length,"Abriram o cadastro"],
+      [leads==null?"–":leads,"Leads (formulário rápido)"],[signups,"Cadastros concluídos"]
+    ].map(function(t){return h("div",{class:"tile"},[h("b",null,t[0]),h("span",null,t[1])]);})));
+    d.appendChild(h("div",{class:"grid"},[
+      breakdown("Por dia",countBy(rows,function(r){return new Date(r.created_at).toLocaleDateString("pt-BR");}).sort(function(a,b){return a[0].split("/").reverse().join("")<b[0].split("/").reverse().join("")?1:-1;})),
+      breakdown("Origem",countBy(rows,function(r){return SRC[r.source]||"–";})),
+      breakdown("Região",countBy(rows,function(r){return region(r.tz);})),
+      breakdown("Página",countBy(rows,function(r){return (r.host||"")+(r.page==="/"?"":r.page);})),
+      breakdown("Aparelho",countBy(rows,function(r){return r.device==="mobile"?"Celular":r.device==="desktop"?"Computador":"–";})),
+      breakdown("Site / campanha de origem",countBy(rows.filter(function(r){return r.referrer||r.utm_source;}),function(r){return r.utm_source?r.utm_source+(r.utm_campaign?" / "+r.utm_campaign:""):r.referrer;}))
+    ]));
+    d.appendChild(h("div",{class:"card scroll",style:"padding:0"},[h("h3",{style:"padding:16px 16px 0"},"Últimas visitas"+(rows.length>200?" (200 mais recentes)":"")),
+      rows.length?h("table",{class:"tbl"},[h("thead",null,h("tr",null,["Quando","Página","Origem","Região","Aparelho"].map(function(t){return h("th",null,t);}))),
+        h("tbody",null,rows.slice(0,200).map(function(r){return h("tr",null,[h("td",null,when(r.created_at)),h("td",{class:"mono"},(r.host||"")+r.page),
+          h("td",null,(SRC[r.source]||"–")+(r.referrer?" · "+r.referrer:"")),h("td",null,region(r.tz)),h("td",null,r.device==="mobile"?"Celular":"Computador")]);}))]):h("div",{class:"empty"},"Nenhuma visita no período.")]));
+  }
+
+  // --- Rotas: #/visitas mostra as visitas; #/IB-XXXX abre o detalhe ---
   function route(){
     var m=location.hash.match(/^#\/(.+)$/);
-    if(m)renderDetail(decodeURIComponent(m[1])).catch(fail);
+    if(location.hash==="#/visitas")renderVisits().catch(fail);
+    else if(m)renderDetail(decodeURIComponent(m[1])).catch(fail);
     else{show("list");renderList();}
   }
   window.addEventListener("hashchange",function(){if(!$("who").hidden)route();});

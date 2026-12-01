@@ -14,6 +14,8 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
 - docs/supplier-analytics.sql – rastreamento do marketplace por fornecedor (`marketplace_events.supplier_id` por trigger,
   `product_ids` para impressões, origem/UTM/aparelho) e funções `supplier_dashboard(p_supplier,p_days)` e `supplier_inbox()`.
   Base para o impulsionamento pago no futuro (o portal já mostra o cartão "Boost your products – coming soon")
+- assets/js/visit.js – conta visitas da landing e do /register (anônimo, sem IP) na tabela `site_visits`
+  (docs/site-visits.sql); o /admin mostra em "Visitas" (#/visitas): por dia, origem, região (fuso), página, aparelho
 - admin-orcamentos.html – time cria RFQs, vê cotações e conversa no chat (/admin-orcamentos, mesmo login do /admin)
 - marketplace.html – vitrine pública B2B (/marketplace, português; endereços reais /marketplace/produto/<id>/<nome>, ver rewrite no vercel.json): busca, categorias, produto com cotação rápida, lista de cotação, vitrine do fornecedor
   (o comprador vê "Fornecedor IB-XXXX", nunca nome/contato: o meio de campo é da India Brasil)
