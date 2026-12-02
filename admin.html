@@ -285,6 +285,8 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       h("div",{class:"card"},[h("h3",null,"Contato"),dl([["Nome",[s.contact_salutation,s.contact_name].filter(Boolean).join(" ")],["Cargo",s.designation],["E-mail",h("a",{href:"mailto:"+s.email},s.email)],["Celular",s.mobile+(s.whatsapp?" (WhatsApp)":"")],["Categorias",s.categories],["Produtos",s.main_products],["Certificações",s.certifications]])]),
       h("div",{class:"card"},[h("h3",null,"Catálogos"),files])
     ]));
+    var jbox=h("div",{class:"card",style:"margin-bottom:16px"},[h("h3",null,"Como chegou ao site"),h("p",{class:"muted"},"Carregando…")]);
+    d.appendChild(jbox);supplierJourney(s.reference,jbox).catch(function(e){console.error(e);});
 
     var again=function(){if(location.hash==="#/"+ref)renderDetail(ref).catch(fail);};
     var msg=!hasCat(s)?"Este fornecedor não enviou catálogo.":
@@ -395,18 +397,71 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},0);
   }
 
-  // --- Visitas da landing e do cadastro (tabela site_visits, docs/site-visits.sql) ---
+  // --- Visitas da landing e do cadastro (tabela site_visits; docs/site-visits.sql e docs/site-tracking.sql) ---
   var BR_TZ=/^America\/(Sao_Paulo|Bahia|Fortaleza|Recife|Maceio|Belem|Manaus|Cuiaba|Campo_Grande|Porto_Velho|Boa_Vista|Rio_Branco|Araguaina|Santarem|Noronha|Eirunepe)$/;
-  function region(tz){return !tz?"–":/^Asia\/(Kolkata|Calcutta)$/.test(tz)?"Índia":BR_TZ.test(tz)?"Brasil":tz.replace(/_/g," ");}
+  var REGION_NAMES=null;try{REGION_NAMES=new Intl.DisplayNames(["pt-BR"],{type:"region"});}catch(e){}
+  function countryName(c){if(!c)return null;try{return REGION_NAMES?REGION_NAMES.of(c):c;}catch(e){return c;}}
+  function tzRegion(tz){return !tz?"–":/^Asia\/(Kolkata|Calcutta)$/.test(tz)?"Índia":BR_TZ.test(tz)?"Brasil":tz.replace(/_/g," ");}
+  function country(r){return countryName(r.country)||tzRegion(r.tz);}
+  function place(r){return r.city||r.country?[r.city,r.region,countryName(r.country)].filter(Boolean).join(", "):tzRegion(r.tz);}
   var SRC={direct:"Direto (digitou ou link salvo)",search:"Busca (Google etc.)",social:"Redes sociais / WhatsApp",referral:"Outro site",campaign:"Campanha (UTM)"};
+  var EVT={view:"Abriu a página",click:"Clicou",register_step:"Cadastro",lead:"Deixou lead",signup:"Concluiu o cadastro",engaged:"Saiu da página"};
+  var VISIT_COLS="created_at,event,label,value,session,visitor,page,host,source,referrer,utm_source,utm_campaign,device,tz,lang,ip,country,region,city,screen,user_agent";
+  var OLD_COLS="created_at,session,page,host,source,referrer,utm_source,utm_campaign,device,tz";
   var visitDays=3;
   function when(v){return new Date(v).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});}
-  function countBy(rows,fn){var c={};rows.forEach(function(r){var k=fn(r);c[k]=(c[k]||0)+1;});return Object.keys(c).map(function(k){return [k,c[k]];}).sort(function(a,b){return b[1]-a[1];});}
-  function breakdown(title,pairs){
+  function secs(n){n=Math.round(n||0);return n<60?n+" s":Math.floor(n/60)+" min "+(n%60?n%60+" s":"");}
+  function isView(r){return !r.event||r.event==="view";}
+  function countBy(rows,fn){var c={};rows.forEach(function(r){var k=fn(r);if(k==null)return;c[k]=(c[k]||0)+1;});return Object.keys(c).map(function(k){return [k,c[k]];}).sort(function(a,b){return b[1]-a[1];});}
+  function breakdown(title,pairs,note){
     var max=Math.max.apply(null,[1].concat(pairs.map(function(p){return p[1];})));
-    return h("div",{class:"card"},[h("h3",null,title),pairs.length?h("table",{class:"tbl"},h("tbody",null,pairs.map(function(p){
+    return h("div",{class:"card"},[h("h3",null,title),note?h("p",{class:"muted",style:"margin:-.3rem 0 .4rem;font-size:.85rem"},note):null,pairs.length?h("table",{class:"tbl"},h("tbody",null,pairs.slice(0,12).map(function(p){
       return h("tr",null,[h("td",{style:"overflow-wrap:anywhere"},p[0]),h("td",{style:"width:40%;min-width:70px"},h("div",{style:"height:8px;border-radius:4px;background:var(--green);width:"+Math.max(4,Math.round(p[1]/max*100))+"%"})),h("td",{style:"text-align:right;font-weight:600"},p[1])]);
     }))):h("p",{class:"muted"},"Nada no período.")]);
+  }
+  function describe(r){
+    var t=EVT[r.event||"view"]||r.event;
+    if(r.event==="click")t+=": "+(r.label||"");
+    else if(r.event==="register_step")t+=" – "+(r.label||"").replace("step","etapa");
+    else if(r.event==="lead")t+=(r.label?" ("+r.label+")":"");
+    else if(r.event==="signup")t+=" "+(r.label||"");
+    else if(r.event==="engaged")t+=" depois de "+secs(r.value)+(r.label?" · rolou "+r.label.replace("scroll ",""):"");
+    else t+=" "+(r.host||"")+(r.page||"");
+    return t;
+  }
+  // Histórico completo de um aparelho (todas as visitas, em ordem)
+  async function journeyTable(vid){
+    var r=await sb.from("site_visits").select(VISIT_COLS).eq("visitor",vid).order("created_at",{ascending:true}).limit(1000);
+    if(r.error)return h("p",{class:"muted"},"Não foi possível carregar: "+r.error.message);
+    var rows=r.data;if(!rows.length)return h("p",{class:"muted"},"Nenhuma visita registrada para este aparelho.");
+    var sess={};rows.forEach(function(x){if(x.session)sess[x.session]=1;});
+    var first=rows[0],views=rows.filter(isView).length,time=rows.filter(function(x){return x.event==="engaged";}).reduce(function(a,x){return a+(x.value||0);},0);
+    var lastIp=rows.slice().reverse().find(function(x){return x.ip;});
+    return h("div",null,[
+      h("div",{class:"tiles"},[[Object.keys(sess).length,"Visitas (sessões)"],[views,"Páginas abertas"],[secs(time),"Tempo total na página"],[when(first.created_at),"Primeira visita"]].map(function(t){return h("div",{class:"tile"},[h("b",{style:"font-size:1.2rem"},t[0]),h("span",null,t[1])]);})),
+      h("dl",{style:"margin-bottom:12px"},[h("dt",null,"Chegou por"),h("dd",null,(SRC[first.source]||"–")+(first.referrer?" · "+first.referrer:"")+(first.utm_source?" · campanha "+first.utm_source+(first.utm_campaign?" / "+first.utm_campaign:""):"")),
+        h("dt",null,"Local"),h("dd",null,place(lastIp||first)),h("dt",null,"IP"),h("dd",{class:"mono"},lastIp?lastIp.ip:"–"),
+        h("dt",null,"Aparelho"),h("dd",null,[first.device==="mobile"?"Celular":"Computador",first.screen,first.lang].filter(Boolean).join(" · ")),
+        h("dt",null,"Navegador"),h("dd",{class:"muted",style:"font-size:.85rem"},first.user_agent||"–")]),
+      h("div",{class:"scroll"},h("table",{class:"tbl"},[h("thead",null,h("tr",null,["Quando","O que fez","Local","IP"].map(function(t){return h("th",null,t);}))),
+        h("tbody",null,rows.map(function(x){return h("tr",null,[h("td",{style:"white-space:nowrap"},when(x.created_at)),h("td",null,describe(x)),h("td",null,place(x)),h("td",{class:"mono"},x.ip||"–")]);}))]))
+    ]);
+  }
+  async function renderVisitor(vid){
+    var d=$("detail");d.textContent="";show("detail");
+    d.appendChild(h("a",{href:"#/visitas",class:"btn btn-ghost btn-sm back"},"← Visitas"));
+    d.appendChild(h("div",{class:"head"},h("div",null,[h("h1",null,"Histórico do visitante"),h("div",{class:"muted"},["Aparelho ",h("span",{class:"mono"},vid)])])));
+    var signup=await sb.from("site_visits").select("label").eq("visitor",vid).eq("event","signup").limit(5);
+    if(!signup.error&&signup.data.length)d.appendChild(h("p",null,["Este aparelho concluiu o cadastro: "].concat(signup.data.map(function(x){return h("a",{href:"#/"+x.label,class:"mono",style:"margin-right:.6rem"},x.label);}))));
+    var c=h("div",{class:"card"},h("p",{class:"muted"},"Carregando…"));d.appendChild(c);
+    var t=await journeyTable(vid);c.textContent="";c.appendChild(t);
+  }
+  // No detalhe do fornecedor: como ele chegou ao site (pelo evento "signup" com a referência)
+  async function supplierJourney(ref,box){
+    var r=await sb.from("site_visits").select("visitor").eq("event","signup").eq("label",ref).limit(1);
+    box.textContent="";box.appendChild(h("h3",null,"Como chegou ao site"));
+    if(r.error||!r.data.length||!r.data[0].visitor){box.appendChild(h("p",{class:"muted"},"Sem histórico de visitas para este cadastro (feito antes do rastreamento começar, ou em aparelho que bloqueia o registro)."));return;}
+    box.appendChild(await journeyTable(r.data[0].visitor));
   }
   async function renderVisits(){
     var d=$("detail");d.textContent="";show("detail");
@@ -414,40 +469,58 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     var bar=h("div",{class:"bar"},[h("a",{class:"btn btn-ghost btn-sm",href:"#"},"← Cadastros"),h("b",{style:"margin-left:.4rem"},"Período:")].concat([1,3,7,30].map(function(n){
       return h("button",{type:"button",class:"btn btn-sm"+(n===visitDays?"":" btn-ghost"),onclick:function(){visitDays=n;renderVisits().catch(fail);}},n===1?"24 horas":n+" dias");
     })));
-    d.appendChild(h("div",{class:"head"},[h("div",null,[h("h1",null,"Visitas do site"),h("p",{class:"muted",style:"margin:.3rem 0 0"},"Landing (indiabrazil.com.br) e cadastro /register. Anônimo: sem nome, e-mail ou IP. A região vem do fuso horário do aparelho.")])]));
+    d.appendChild(h("div",{class:"head"},[h("div",null,[h("h1",null,"Visitas do site"),h("p",{class:"muted",style:"margin:.3rem 0 0"},"Landing (indiabrazil.com.br) e cadastro /register. Cidade e IP vêm da Vercel; o IP é apagado após 90 dias. Clique numa visita para ver o histórico completo daquele aparelho.")])]));
     d.appendChild(bar);
-    var res=await Promise.all([
-      sb.from("site_visits").select("created_at,session,page,host,source,referrer,utm_source,utm_campaign,device,tz").gte("created_at",since).order("created_at",{ascending:false}).limit(5000),
-      sb.from("supplier_leads").select("created_at").gte("created_at",since)
-    ]);
-    var v=res[0];
+    var q=function(cols){return sb.from("site_visits").select(cols).gte("created_at",since).order("created_at",{ascending:false}).limit(10000);};
+    var res=await Promise.all([q(VISIT_COLS),sb.from("supplier_leads").select("created_at").gte("created_at",since)]);
+    var v=res[0],old=false;
+    if(v.error&&/column/.test(v.error.message||"")){v=await q(OLD_COLS);old=true;}
     if(v.error){d.appendChild(h("div",{class:"card empty"},/site_visits|relation|schema cache/.test(v.error.message||"")?"A contagem de visitas ainda não está ligada no banco. Rode docs/site-visits.sql no Supabase (SQL Editor → Run).":"Erro: "+v.error.message));return;}
-    var rows=v.data,sessions={},reg={};
-    rows.forEach(function(r){var k=r.session||r.created_at;sessions[k]=1;if(r.page==="/register")reg[k]=1;});
+    if(old)d.appendChild(h("p",{class:"card",style:"margin-bottom:14px"},"Falta rodar docs/site-tracking.sql no Supabase para ver IP, cidade, cliques, funil e visitantes que voltam."));
+    var rows=v.data,views=rows.filter(isView),who=function(r){return r.visitor||r.session||r.created_at;};
+    var people={},sessByPerson={},reg={};
+    views.forEach(function(r){var p=who(r);people[p]=1;(sessByPerson[p]=sessByPerson[p]||{})[r.session||r.created_at]=1;if(r.page==="/register")reg[p]=1;});
+    var back=Object.keys(sessByPerson).filter(function(p){return Object.keys(sessByPerson[p]).length>1;}).length;
+    var eng=rows.filter(function(r){return r.event==="engaged";}),avg=eng.length?eng.reduce(function(a,r){return a+(r.value||0);},0)/eng.length:0;
     var leads=res[1].error?null:res[1].data.length;
     var signups=all.filter(function(s){return s.created_at>=since;}).length;
     d.appendChild(h("div",{class:"tiles"},[
-      [rows.length,"Páginas abertas"],[Object.keys(sessions).length,"Visitantes (sessões)"],[Object.keys(reg).length,"Abriram o cadastro"],
-      [leads==null?"–":leads,"Leads (formulário rápido)"],[signups,"Cadastros concluídos"]
+      [views.length,"Páginas abertas"],[Object.keys(people).length,"Visitantes"],[back,"Voltaram mais de uma vez"],[Object.keys(reg).length,"Abriram o cadastro"],
+      [leads==null?"–":leads,"Leads (formulário rápido)"],[signups,"Cadastros concluídos"],[eng.length?secs(avg):"–","Tempo médio na página"]
     ].map(function(t){return h("div",{class:"tile"},[h("b",null,t[0]),h("span",null,t[1])]);})));
+    // Funil: pessoas diferentes que chegaram em cada etapa (etapa 1 = abriu /register)
+    var reached=function(fn){var p={};rows.forEach(function(r){if(fn(r))p[who(r)]=1;});return Object.keys(p).length;};
+    var steps=[["Etapa 1 – empresa",Object.keys(reg).length]].concat([2,3,4].map(function(n){return ["Etapa "+n+(n===2?" – contato":n===3?" – produtos":" – catálogo"),reached(function(r){return r.event==="register_step"&&r.label==="step "+n;})];}),
+      [["Concluíram",reached(function(r){return r.event==="signup";})]]);
+    if(!steps.some(function(p){return p[1];}))steps=[];
     d.appendChild(h("div",{class:"grid"},[
-      breakdown("Por dia",countBy(rows,function(r){return new Date(r.created_at).toLocaleDateString("pt-BR");}).sort(function(a,b){return a[0].split("/").reverse().join("")<b[0].split("/").reverse().join("")?1:-1;})),
-      breakdown("Origem",countBy(rows,function(r){return SRC[r.source]||"–";})),
-      breakdown("Região",countBy(rows,function(r){return region(r.tz);})),
-      breakdown("Página",countBy(rows,function(r){return (r.host||"")+(r.page==="/"?"":r.page);})),
-      breakdown("Aparelho",countBy(rows,function(r){return r.device==="mobile"?"Celular":r.device==="desktop"?"Computador":"–";})),
-      breakdown("Site / campanha de origem",countBy(rows.filter(function(r){return r.referrer||r.utm_source;}),function(r){return r.utm_source?r.utm_source+(r.utm_campaign?" / "+r.utm_campaign:""):r.referrer;}))
+      breakdown("Por dia",countBy(views,function(r){return new Date(r.created_at).toLocaleDateString("pt-BR");}).sort(function(a,b){return a[0].split("/").reverse().join("")<b[0].split("/").reverse().join("")?1:-1;})),
+      breakdown("País",countBy(views,country)),
+      breakdown("Cidade",countBy(views.filter(function(r){return r.city;}),function(r){return r.city+(r.country?" ("+r.country+")":"");})),
+      breakdown("Origem",countBy(views,function(r){return SRC[r.source]||"–";})),
+      breakdown("Site / campanha de origem",countBy(views.filter(function(r){return r.referrer||r.utm_source;}),function(r){return r.utm_source?r.utm_source+(r.utm_campaign?" / "+r.utm_campaign:""):r.referrer;})),
+      breakdown("Página",countBy(views,function(r){return (r.host||"")+(r.page==="/"?"":r.page);})),
+      breakdown("Funil do cadastro",steps,"Pessoas diferentes que chegaram em cada etapa"),
+      breakdown("Cliques",countBy(rows.filter(function(r){return r.event==="click";}),function(r){return r.label||"–";})),
+      breakdown("Aparelho",countBy(views,function(r){return r.device==="mobile"?"Celular":r.device==="desktop"?"Computador":"–";}))
     ]));
-    d.appendChild(h("div",{class:"card scroll",style:"padding:0"},[h("h3",{style:"padding:16px 16px 0"},"Últimas visitas"+(rows.length>200?" (200 mais recentes)":"")),
-      rows.length?h("table",{class:"tbl"},[h("thead",null,h("tr",null,["Quando","Página","Origem","Região","Aparelho"].map(function(t){return h("th",null,t);}))),
-        h("tbody",null,rows.slice(0,200).map(function(r){return h("tr",null,[h("td",null,when(r.created_at)),h("td",{class:"mono"},(r.host||"")+r.page),
-          h("td",null,(SRC[r.source]||"–")+(r.referrer?" · "+r.referrer:"")),h("td",null,region(r.tz)),h("td",null,r.device==="mobile"?"Celular":"Computador")]);}))]):h("div",{class:"empty"},"Nenhuma visita no período.")]));
+    var list=rows.filter(function(r){return isView(r)||r.event==="lead"||r.event==="signup";}).slice(0,300);
+    d.appendChild(h("div",{class:"card scroll",style:"padding:0"},[h("h3",{style:"padding:16px 16px 0"},"Últimas visitas"+(list.length>=300?" (300 mais recentes)":"")),
+      list.length?h("table",{class:"tbl"},[h("thead",null,h("tr",null,["Quando","O que","Origem","Local","IP","Aparelho"].map(function(t){return h("th",null,t);}))),
+        h("tbody",null,list.map(function(r){
+          var go=r.visitor?function(){location.hash="#/visitante/"+encodeURIComponent(r.visitor);}:null;
+          return h("tr",go?{class:"link",tabindex:"0",onclick:go,onkeydown:function(e){if(e.key==="Enter")go();}}:null,[h("td",{style:"white-space:nowrap"},when(r.created_at)),
+            h("td",null,isView(r)?h("span",{class:"mono"},(r.host||"")+r.page):h("b",null,describe(r))),
+            h("td",null,(SRC[r.source]||"–")+(r.referrer?" · "+r.referrer:"")),h("td",null,place(r)),h("td",{class:"mono"},r.ip||"–"),
+            h("td",null,r.device==="mobile"?"Celular":"Computador")]);}))]):h("div",{class:"empty"},"Nenhuma visita no período.")]));
   }
 
   // --- Rotas: #/visitas mostra as visitas; #/IB-XXXX abre o detalhe ---
   function route(){
     var m=location.hash.match(/^#\/(.+)$/);
+    var vm=location.hash.match(/^#\/visitante\/(.+)$/);
     if(location.hash==="#/visitas")renderVisits().catch(fail);
+    else if(vm)renderVisitor(decodeURIComponent(vm[1])).catch(fail);
     else if(m)renderDetail(decodeURIComponent(m[1])).catch(fail);
     else{show("list");renderList();}
   }

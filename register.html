@@ -156,6 +156,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--focus);outline:none;b
 @media (max-width:520px){.review dl{grid-template-columns:1fr}.review dt{margin-top:.4rem}}
 .consent{background:var(--page);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem}
 .consent label{display:flex;gap:.6rem;font-weight:400;font-size:.93rem;margin:0;cursor:pointer}
+.consent-note{margin:.6rem 0 0 1.7rem;font-size:.86rem;color:var(--muted)}
 .consent input{margin-top:.25rem;width:1.1rem;height:1.1rem;accent-color:var(--green);flex:none}
 
 /* Nav buttons */
@@ -318,6 +319,7 @@ footer{text-align:center;color:var(--muted);font-size:.85rem;padding:0 1rem 2rem
 
           <div class="field consent" id="f_consent">
             <label><input type="checkbox" id="consent" name="consent"><span id="consentText">I confirm the information is correct and I agree that India Brazil may store these details, publish my company profile and catalogue to Brazilian buyers, and contact me by email, phone or WhatsApp with quotation requests. I can ask for my data to be removed at any time.</span></label>
+            <p class="consent-note">Read our <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a> to see what we collect and why.</p>
             <p class="err">Please accept to submit your registration.</p>
           </div>
 
@@ -448,6 +450,7 @@ footer{text-align:center;color:var(--muted);font-size:.85rem;padding:0 1rem 2rem
     document.querySelectorAll("#track li").forEach(function(li,i){li.classList.toggle("active",i+1===n);li.classList.toggle("done",i+1<n);});
     $("mbar").style.width=(n/TOTAL*100)+"%"; $("mtext").textContent="Step "+n+" of "+TOTAL+": "+NAMES[n-1];
     if(n===4)buildReview();
+    if(window.ibTrack)window.ibTrack("register_step","step "+n);
     window.scrollTo({top:0,behavior:"smooth"});
   }
   $("next").addEventListener("click",function(){if(!checkStep(step))return; if(step<TOTAL)show(step+1); else submit();});
@@ -543,6 +546,7 @@ footer{text-align:center;color:var(--muted);font-size:.85rem;padding:0 1rem 2rem
       progress("Saving your registration…",95);
       var ins=await sb.from("suppliers").insert(data);
       if(ins.error)throw new Error("We could not save your registration. Please try again.");
+      if(window.ibTrack)window.ibTrack("signup",data.reference);
       progress("Done",100); finish(data);
     }catch(e){console.error(e);fail((e&&e.message)||"Something went wrong. Please try again.");}
   }
