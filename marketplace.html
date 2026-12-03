@@ -518,7 +518,10 @@ footer p{margin:.4rem 0 0}
           // No cartão, "a partir de" o menor preço: mais curto e mais atraente que a faixa inteira
           pt?h("div",{class:"pr"},[h("small",null,p.price_max!=null&&p.price_max!==p.price_min?"a partir de ":""),money(p.price_min!=null?p.price_min:p.price_max,p.currency),h("small",null,p.price_unit?" /"+p.price_unit:"")]):h("div",{class:"pr ask"},"Preço sob consulta"),
           h("div",{class:"mq"},p.moq?"Pedido mín.: "+p.moq:"Pedido mínimo a combinar"),
-          h("div",{class:"sp"},[(s&&s.state?s.state+", ":"")+"Índia",years(s)?" · "+years(s):null])
+          h("div",{class:"sp"},(function(){var a=[];
+            if(s&&s.year_established)a.push("Atua desde "+s.year_established);
+            if(s&&s.certifications&&s.certifications.length)a.push(s.certifications.slice(0,2).join(", ")+(s.certifications.length>2?" +"+(s.certifications.length-2):""));
+            return a.length?a.join(" · "):(s&&s.verified?"Fornecedor verificado":"Fabricante indiano");})())
         ])
       ]),
       h("div",{class:"act"},[h("button",{class:"btn btn-sm",type:"button",onclick:function(){track("start_quote",{product_id:p.id});quoteFrom(p);}},"Pedir orçamento"),add])
