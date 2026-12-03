@@ -17,7 +17,8 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
 - assets/js/visit.js – rastreia a landing e o /register na tabela `site_visits` (docs/site-visits.sql + docs/site-tracking.sql):
   eventos view, click, register_step, lead, signup (label = IB-XXXX), engaged (tempo/rolagem); `visitor` fica no localStorage.
   Envia para api/v.js (função da Vercel), que acrescenta IP, país, estado e cidade (cabeçalhos x-vercel-ip-*); IP apagado
-  após 90 dias (pg_cron). /admin: "Visitas" (#/visitas), histórico do aparelho (#/visitante/<id>) e "Como chegou ao site" no cadastro
+  após 90 dias (pg_cron). /admin: "Visitas" (#/visitas), histórico do aparelho (#/visitante/<id>) e "Como chegou ao site" no cadastro.
+  Dashboard de visitas: KPIs (inclui pessoas únicas por IP), gráfico de visitas por dia (páginas + pessoas/IP), funil visual do cadastro e donuts (aparelho, origem)
 - privacy.html – política de privacidade (/privacy, LGPD + DPDP); razão social e CNPJ ainda "[to be completed]"
 - admin-orcamentos.html – time cria RFQs, vê cotações e conversa no chat (/admin-orcamentos, mesmo login do /admin)
 - marketplace.html – vitrine pública B2B (/marketplace, português; endereços reais /marketplace/produto/<id>/<nome>, ver rewrite no vercel.json): busca, categorias, produto com cotação rápida, lista de cotação, vitrine do fornecedor
