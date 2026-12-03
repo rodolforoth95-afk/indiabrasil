@@ -80,6 +80,9 @@ e, se falhar, `job IB-XXXX error "motivo"`. Depois o dono confere no /admin e cl
 
 Formato (textos em português; nomes de produto, SKUs e atributos como no catálogo; não inventar dados,
 o que não estiver no catálogo fica null e vai para `missing_info`):
+Categorias (`category` de cada produto e a lista `categories`): em português, curtas e claras, agrupando por tipo
+(ex.: "Chás de frutas", "Chai", "Infusões de ervas", "Colírios", "Cuidados com a pele"). NÃO use prefixos tipo "A."/"B.",
+nem inglês, nem parênteses com tradução. A vitrine junta essas categorias em categorias-mãe (ver marketplace.html: PARENTS/catParent).
 ```json
 {
   "generated_by": "Claude <modelo>", "source_files": ["1-catalogue.pdf"],
