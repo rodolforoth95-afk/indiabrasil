@@ -1,0 +1,232 @@
+{
+ "beauty": [
+  {
+   "p": "illustrative/beauty/1.jpg",
+   "by": "Mervi Emilia",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/14394039@N00/6946377061"
+  },
+  {
+   "p": "illustrative/beauty/2.jpg",
+   "by": "hello_bonnie",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/22740419@N03/2297973764"
+  },
+  {
+   "p": "illustrative/beauty/3.jpg",
+   "by": "RoyalSiamBeauty",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/86552932@N03/11977411936"
+  },
+  {
+   "p": "illustrative/beauty/4.jpg",
+   "by": "Pseph",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/15429340@N00/17942076211"
+  },
+  {
+   "p": "illustrative/beauty/5.jpg",
+   "by": "Pseph",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/15429340@N00/25697179252"
+  },
+  {
+   "p": "illustrative/beauty/6.jpg",
+   "by": "CustomUSB.com",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/33570888@N03/5888930396"
+  },
+  {
+   "p": "illustrative/beauty/7.jpg",
+   "by": "hazelnicholson",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/10515323@N08/34854047663"
+  },
+  {
+   "p": "illustrative/beauty/8.jpg",
+   "by": "mommyknows { Kim Becker }",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/13724840@N00/7468313382"
+  }
+ ],
+ "textile": [
+  {
+   "p": "illustrative/textile/1.jpg",
+   "by": "shaire productions",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/9822107@N08/5506878010"
+  },
+  {
+   "p": "illustrative/textile/2.jpg",
+   "by": "starathena",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/72311556@N00/854443311"
+  },
+  {
+   "p": "illustrative/textile/3.jpg",
+   "by": "Hardcast65",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/66958833@N05/13314051774"
+  },
+  {
+   "p": "illustrative/textile/4.jpg",
+   "by": "ahisgett",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/37804979@N00/6038600205"
+  },
+  {
+   "p": "illustrative/textile/5.jpg",
+   "by": "Dominic's pics",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/64097751@N00/5544085789"
+  },
+  {
+   "p": "illustrative/textile/6.jpg",
+   "by": "ilashdesigns",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/34548528@N02/10126759114"
+  }
+ ],
+ "chemicals": [
+  {
+   "p": "illustrative/chemicals/1.jpg",
+   "by": "shrff14",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/11147789@N00/128127862"
+  },
+  {
+   "p": "illustrative/chemicals/2.jpg",
+   "by": "Adrian Be",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/60634076@N00/201655447"
+  },
+  {
+   "p": "illustrative/chemicals/3.jpg",
+   "by": "Hey Paul",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/10775233@N00/2288311"
+  },
+  {
+   "p": "illustrative/chemicals/4.jpg",
+   "by": "maticulous",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/22925444@N05/2552655893"
+  }
+ ],
+ "food": [
+  {
+   "p": "illustrative/food/1.jpg",
+   "by": "mckaysavage",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/56796376@N00/5373662259"
+  },
+  {
+   "p": "illustrative/food/2.jpg",
+   "by": "gajman",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/33223059@N05/6684415299"
+  },
+  {
+   "p": "illustrative/food/3.jpg",
+   "by": "mckaysavage",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/56796376@N00/5374299198"
+  },
+  {
+   "p": "illustrative/food/4.jpg",
+   "by": "Michael Cavén",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/29241649@N02/4541376654"
+  }
+ ],
+ "machinery": [
+  {
+   "p": "illustrative/machinery/1.jpg",
+   "by": "National Crime Agency",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/100324035@N06/29482739531"
+  },
+  {
+   "p": "illustrative/machinery/2.jpg",
+   "by": "quinet",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/91994044@N00/36514069055"
+  },
+  {
+   "p": "illustrative/machinery/3.jpg",
+   "by": "Queensland State Archives",
+   "lic": "pdm",
+   "src": "https://www.flickr.com/photos/60455048@N02/50014340808"
+  },
+  {
+   "p": "illustrative/machinery/4.jpg",
+   "by": "Queensland State Archives",
+   "lic": "pdm",
+   "src": "https://www.flickr.com/photos/60455048@N02/50014872236"
+  }
+ ],
+ "electronics": [
+  {
+   "p": "illustrative/electronics/1.jpg",
+   "by": "ComputerHotline",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/36519414@N00/8370188230"
+  },
+  {
+   "p": "illustrative/electronics/2.jpg",
+   "by": "ComputerHotline",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/36519414@N00/8366232715"
+  },
+  {
+   "p": "illustrative/electronics/3.jpg",
+   "by": "ComputerHotline",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/36519414@N00/8370189100"
+  },
+  {
+   "p": "illustrative/electronics/4.jpg",
+   "by": "ComputerHotline",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/36519414@N00/8267017346"
+  }
+ ],
+ "generic": [
+  {
+   "p": "illustrative/generic/1.jpg",
+   "by": "TVZ Design",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/22059842@N02/3255132200"
+  },
+  {
+   "p": "illustrative/generic/2.jpg",
+   "by": "TVZ Design",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/22059842@N02/3255132352"
+  },
+  {
+   "p": "illustrative/generic/3.jpg",
+   "by": "Gareth1953 All Right Now",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/40837632@N05/35790697043"
+  },
+  {
+   "p": "illustrative/generic/4.jpg",
+   "by": "VFS Digital Design",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/58816914@N05/6328964023"
+  },
+  {
+   "p": "illustrative/generic/5.jpg",
+   "by": "New Internationalist",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/31386874@N00/2905884669"
+  },
+  {
+   "p": "illustrative/generic/6.jpg",
+   "by": "USDAgov",
+   "lic": "by",
+   "src": "https://www.flickr.com/photos/41284017@N08/6763020535"
+  }
+ ]
+}

@@ -147,6 +147,11 @@ main.wrap{padding-top:36px;padding-bottom:70px;min-height:60vh}
 .card>a{text-decoration:none;color:inherit;display:flex;flex-direction:column;flex:1}
 .card .ph{position:relative;aspect-ratio:1/1;background:var(--img);overflow:hidden}
 .card .ph img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
+.card .ph .illus-tag{position:absolute;left:8px;bottom:8px;z-index:2;background:rgba(15,26,61,.82);color:#fff;font-size:.66rem;font-weight:600;padding:.12rem .45rem;border-radius:6px}
+.illus-note{margin-top:.5rem;background:var(--cream);border:1px solid var(--line);border-radius:10px;padding:.55rem .7rem;font-size:.82rem;display:grid;gap:.15rem}
+.illus-note b{color:#B45F00}
+.illus-note .cr{color:var(--muted);font-size:.72rem;margin-top:.1rem}
+.illus-note .cr a{color:var(--muted)}
 .badges{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .badge{font-size:.7rem;font-weight:700;padding:.15rem .45rem;border-radius:6px;background:rgba(255,255,255,.94);color:#151A2D;box-shadow:0 1px 4px rgba(0,0,0,.12)}
 .badge.v{background:var(--green);color:#fff}
@@ -419,12 +424,41 @@ footer p{margin:.4rem 0 0}
     return list;
   }
 
+  // --- Imagens ilustrativas (banco grátis em assets/illustrative-index.json; usadas quando o produto não tem foto ou a foto se repete) ---
+  var ILLU=null,DUP=null;
+  async function illuData(){
+    if(!ILLU){try{ILLU=await (await fetch("/assets/illustrative-index.json")).json();}catch(e){ILLU={};}}
+    if(!DUP){DUP=new Set();var r=await sb.from("products").select("image_path").eq("published",true);
+      if(!r.error){var c={};r.data.forEach(function(x){if(x.image_path)c[x.image_path]=(c[x.image_path]||0)+1;});Object.keys(c).forEach(function(k){if(c[k]>1)DUP.add(k);});}}
+  }
+  function hashId(s){s=String(s||"");var n=0;for(var i=0;i<s.length;i++)n=(n*31+s.charCodeAt(i))>>>0;return n;}
+  function catGroup(cat){
+    var c=(cat||"").toLowerCase();
+    if(/t[êe]xt|tecid|roupa|vestu|\bfio|yarn|algod|malha|linho|jeans|confec/.test(c))return "textile";
+    if(/qu[íi]mic|chemical|solvente|resina|pigment/.test(c))return "chemicals";
+    if(/aliment|food|tempero|especiaria|caf[ée]|gr[ãa]o|ch[áa]\b|snack|beb[ií]/.test(c))return "food";
+    if(/m[áa]quin|machine|equipament|industri/.test(c))return "machinery";
+    if(/eletr[ôo]n|electro|circuit|eletr[íi]c/.test(c))return "electronics";
+    if(/pele|cabelo|banho|corpo|olhos|l[áa]bio|m[ãa]os|p[ée]s|unha|maquiagem|cosm[ée]t|beleza|higiene|aromaterap|[óo]leo|masculin|beb[êe]|spa|hotelaria|depila|rosto|fitness|bem-estar|perfum|sab[ãa]o|sabonete|creme/.test(c))return "beauty";
+    return "generic";
+  }
+  // Decide a imagem do produto: foto real única, ou ilustrativa (sem foto / foto repetida), com crédito
+  function imgFor(p){
+    var realUnique=p.image_path&&DUP&&!DUP.has(p.image_path);
+    if(realUnique)return {src:IMG+p.image_path,illus:false};
+    var g=catGroup(p.category),lib=(ILLU&&(ILLU[g]&&ILLU[g].length?ILLU[g]:ILLU.generic))||[];
+    if(lib.length){var pick=lib[hashId(p.id)%lib.length];return {src:IMG+pick.p,illus:true,credit:pick};}
+    return {src:p.image_path?IMG+p.image_path:null,illus:!!p.image_path};
+  }
+  function licLabel(l){return l==="cc0"?"CC0":l==="pdm"?"domínio público":"CC "+(l||"").toUpperCase();}
+
   function card(p,sups){
-    var s=sups[p.supplier_id],pt=priceText(p),on=inList(p.id),tg=tags(p);
+    var s=sups[p.supplier_id],pt=priceText(p),on=inList(p.id),tg=tags(p),im=imgFor(p);
     var add=h("button",{class:"add",type:"button",title:"Adicionar à lista de cotação","aria-label":"Adicionar "+p.name+" à lista de cotação","aria-pressed":on?"true":"false",onclick:function(){toggleList(p,add);}},on?"✓":"+");
     var el=h("div",{class:"card","data-pid":p.id},[
       h("a",{href:productUrl(p)},[
-        h("div",{class:"ph"},[p.image_path?h("img",{src:IMG+p.image_path,alt:p.name,loading:"lazy"}):null,
+        h("div",{class:"ph"},[im.src?h("img",{src:im.src,alt:p.name,loading:"lazy"}):null,
+          im.illus?h("span",{class:"illus-tag"},"Ilustrativa"):null,
           h("div",{class:"badges"},[s&&s.verified?h("span",{class:"badge v"},"✓ Verificado"):null,tg.slice(0,s&&s.verified?1:2).map(function(t){return h("span",{class:"badge"+(/amostra/i.test(t)?" o":"")},t);})])]),
         h("div",{class:"bd"},[
           h("div",{class:"nm"},p.name),
@@ -530,7 +564,7 @@ footer p{margin:.4rem 0 0}
       v.appendChild(h("div",{class:"sec"},h("h2",null,"Fornecedores em destaque")));
       v.appendChild(h("div",{class:"sups"},top.map(function(id){var s=sups[id],ps=bySup[id];
         return h("a",{class:"sup",href:BASE+"/fornecedor/"+id},[
-          h("div",{class:"mos"},ps.slice(0,3).map(function(p){return h("img",{src:p.image_path?IMG+p.image_path:"",alt:"",loading:"lazy"});})),
+          h("div",{class:"mos"},ps.slice(0,3).map(function(p){return h("img",{src:imgFor(p).src||"",alt:"",loading:"lazy"});})),
           h("div",null,[h("h3",null,supLabel(s.reference)),h("p",null,[s.verified?h("span",{class:"ver"},"✓ Verificado · "):null,(s.state?s.state+", ":"")+"Índia",years(s)?" · "+years(s)+" de mercado":""]),
             h("p",null,ps.length+" produtos · "+uniq(ps.map(function(p){return p.category;})).slice(0,2).join(", "))])
         ]);})));
@@ -589,13 +623,13 @@ footer p{margin:.4rem 0 0}
     var r=await sb.from("products").select("*").eq("id",id).eq("published",true).maybeSingle();
     if(r.error)throw r.error;
     if(!r.data){seo("Produto não encontrado | India Brasil","",BASE);v.appendChild(h("div",{class:"empty"},["Produto não encontrado ou fora do ar. ",h("a",{href:BASE},"Ver o marketplace")]));return;}
-    var p=r.data,sups=await suppliers([p.supplier_id]),s=sups[p.supplier_id]||{},pt=priceText(p);
+    var p=r.data,sups=await suppliers([p.supplier_id]),s=sups[p.supplier_id]||{},pt=priceText(p),im=imgFor(p);
     var specs=p.specs||{},vars=p.variants||[],tiers=specs._tiers||[],tg=tags(p);
     var opts=vars.map(function(x){return (x.attributes&&(x.attributes.Cor||x.attributes.Color||x.attributes.Opção))||x.name;}).filter(Boolean);
     var sizes=specs.Tamanhos||(vars[0]&&vars[0].attributes&&(vars[0].attributes.Tamanhos||vars[0].attributes.Size));
     var desc=(p.description||p.name)+" Fabricante indiano"+(s.verified?" verificado":"")+". Peça orçamento sem custo na India Brasil.";
     var ld={"@context":"https://schema.org","@type":"Product",name:p.name,description:p.description||p.name,sku:p.code||undefined,category:p.category||undefined,
-      image:p.image_path?[IMG+p.image_path]:undefined,brand:{"@type":"Brand",name:"Fornecedor "+p.reference}};
+      image:(!im.illus&&im.src)?[im.src]:undefined,brand:{"@type":"Brand",name:"Fornecedor "+p.reference}};
     if(pt)ld.offers={"@type":"AggregateOffer",priceCurrency:p.currency||"USD",lowPrice:p.price_min!=null?p.price_min:p.price_max,highPrice:p.price_max!=null?p.price_max:p.price_min};
     seo(p.name+" | Fabricante indiano | India Brasil",desc.slice(0,300),productUrl(p),ld);
     track("view_product",{product_id:p.id});
@@ -640,10 +674,11 @@ footer p{margin:.4rem 0 0}
     var addBtn=h("button",{class:"btn btn-ghost",type:"button","aria-pressed":inList(p.id)?"true":"false",style:"width:100%",onclick:function(){toggleList(p,addBtn,true);}},inList(p.id)?"✓ Na lista de cotação":"+ Lista de cotação");
 
     v.appendChild(h("div",{class:"crumbs"},[h("a",{href:BASE},"Marketplace")," › ",p.category?h("a",{href:BASE+"/busca?cat="+encodeURIComponent(p.category)},p.category):"Produtos"," › ",p.name]));
-    var img=p.image_path?h("img",{src:IMG+p.image_path,alt:p.name}):null;
+    var img=im.src?h("img",{src:im.src,alt:p.name}):null;
     v.appendChild(h("div",{class:"pd"},[
       h("div",{class:"gallery"},[h("div",{class:"main",onclick:function(){if(img)zoom(img.src);}},img),
-        specs._credit?h("p",{class:"credit"},["Foto: ",specs._credit_url?h("a",{href:specs._credit_url,target:"_blank",rel:"noopener"},specs._credit):specs._credit]):null]),
+        im.illus?h("div",{class:"illus-note"},[h("b",null,"Imagem ilustrativa"),h("span",null,"Esta não é a foto real do produto — serve só para ilustrar a categoria. Peça as fotos reais do item ao pedir o orçamento."),im.credit?h("span",{class:"cr"},["Foto: ",im.credit.src?h("a",{href:im.credit.src,target:"_blank",rel:"noopener"},im.credit.by):im.credit.by," ("+licLabel(im.credit.lic)+")"]):null])
+        :(specs._credit?h("p",{class:"credit"},["Foto: ",specs._credit_url?h("a",{href:specs._credit_url,target:"_blank",rel:"noopener"},specs._credit):specs._credit]):null)]),
       h("div",{class:"pinfo"},[
         h("h1",null,p.name),
         h("div",{class:"chips"},[s.verified?h("span",{class:"v"},"✓ Fornecedor verificado"):null,tg.map(function(t){return h("span",null,t);})]),
@@ -738,6 +773,7 @@ footer p{margin:.4rem 0 0}
   $("topSearch").addEventListener("submit",function(e){e.preventDefault();go($("q").value);});
   async function route(){
     flushSeen();
+    await illuData();
     // Links antigos com # (#/produto/…) continuam funcionando
     if(/^#\//.test(location.hash)){history.replaceState(null,"",BASE+location.hash.slice(1));}
     var path=location.pathname.replace(/\.html$/,"").replace(/\/+$/,"")||BASE,v=$("view");
