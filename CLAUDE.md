@@ -23,9 +23,9 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
 - admin-orcamentos.html – time cria RFQs, vê cotações e conversa no chat (/admin-orcamentos, mesmo login do /admin)
 - marketplace.html – vitrine pública B2B (/marketplace, português; endereços reais /marketplace/produto/<id>/<nome>, ver rewrite no vercel.json): busca, categorias, produto com cotação rápida, lista de cotação, vitrine do fornecedor
   (o comprador vê "Fornecedor IB-XXXX", nunca nome/contato: o meio de campo é da India Brasil)
-  Fotos ilustrativas: quando o produto não tem foto, ou a foto se repete em vários produtos do mesmo fornecedor (`imgFor`),
-  o marketplace mostra uma foto de banco grátis por categoria (assets/illustrative-index.json + bucket product-images/illustrative/,
-  uso comercial CC0/PDM/BY), variando por produto, com selo "Ilustrativa" no card e aviso + crédito na página. Não mexe no banco.
+  Imagem do produto (`imgFor`): com foto no catálogo, mostra a foto; sem foto, usa outra foto do MESMO fornecedor
+  (sibling) e, se ele não tiver nenhuma, um cartão só da categoria (ícone + nome). Sem foto própria = selo "Ilustrativa"
+  no card e aviso na página ("peça a foto real na cotação"). Tudo no front; não mexe no banco.
 - comprador.html – "Minha conta" do comprador (/comprador): criar conta (nome, empresa, WhatsApp, e-mail, senha) → confirmar e-mail
   → completar empresa → painel (novidades, pedidos por situação, mensagens, sob medida, lista, dados, login e segurança).
   Cada pedido tem um espaço com linha do tempo, chat, cotações (aceitar e negociar / pedir ajuste) e próximo passo.
