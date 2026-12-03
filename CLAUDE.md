@@ -4,8 +4,6 @@ Marketplace B2B (modelo concierge): fornecedores indianos se cadastram e recebem
 pedidos de orçamento (RFQs) de compradores brasileiros.
 
 ## Estrutura
-- docs/guia-landing.md, guia-marketplace.md, guia-admin.md, guia-identidade-visual.md – 4 guias (em português)
-  por área: landing do fornecedor, marketplace, painel do admin e identidade visual (logo/cores/imagens).
 - index.html – landing page para fornecedores indianos (em inglês)
 - register.html – cadastro em 4 etapas, grava no Supabase (tabela `suppliers`, bucket `catalogues`)
 - admin.html – área do administrador (/admin): login Supabase Auth, só para quem está em `public.admins`
