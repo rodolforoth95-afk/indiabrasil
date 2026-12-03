@@ -451,20 +451,22 @@ footer p{margin:.4rem 0 0}
     if(/pele|cabelo|banho|corpo|olhos|l[áa]bio|m[ãa]os|p[ée]s|unha|maquiagem|cosm[ée]t|beleza|higiene|aromaterap|[óo]leo|masculin|beb[êe]|spa|hotelaria|depila|rosto|fitness|bem-estar|perfum|sab[ãa]o|sabonete|creme/.test(c))return "beauty";
     return "generic";
   }
-  // Categorias-mãe: agrupam as categorias específicas dos catálogos (ex.: vários chás → "Chás e infusões")
+  // Categorias-mãe: agrupam as categorias específicas dos catálogos (ex.: vários chás → "Chás e infusões").
+  // Regras em ASCII porque \b do JavaScript não funciona com acentos — por isso normalizamos antes de comparar.
   var PARENTS=[
-    {k:"farma",label:"Farmacêuticos e saúde",re:/col[íi]rio|oft[áa]lm|nasal|otol[óo]g|ouvido|medicament|farmac|suplement|vitamin|pomada|antibi[óo]t|\bsoro\b|c[áa]psula|comprimid|anti-?s[ée]ptic|sa[úu]de|dermocosm/},
-    {k:"chas",label:"Chás e infusões",re:/\bch[áa]s?\b|\bchai\b|infus|tisan|\bervas?\b|\btea(s)?\b|oolong|matcha/},
-    {k:"alimentos",label:"Alimentos e bebidas",re:/aliment|tempero|especiaria|caf[ée]|snack|bebida|a[çc][úu]car|\bmel\b|farinha|gr[ãa]os?|cereal|\bdoce|condiment/},
-    {k:"textil",label:"Têxtil e vestuário",re:/t[êe]xt|tecid|roupa|vestu|\bfio|algod|malha|linho|jeans|confec|\bl[ãa]\b|cama, mesa/},
-    {k:"quimicos",label:"Químicos e matérias-primas",re:/qu[íi]mic|solvente|resina|pigment|mat[ée]ria-?prima|corante|aditivo/},
-    {k:"maquinas",label:"Máquinas e equipamentos",re:/m[áa]quin|equipament|industri|ferrament/},
-    {k:"eletronicos",label:"Eletrônicos",re:/eletr[ôo]n|circuit|el[ée]tric|componente/},
-    {k:"couro",label:"Couro e calçados",re:/couro|cal[çc]ad|sapato|b[óo]ta|bolsa/},
-    {k:"casa",label:"Casa e decoração",re:/decora|utens[íi]lio|m[óo]vel|cozinha|\bcasa\b/},
-    {k:"cosmeticos",label:"Cosméticos e cuidados pessoais",re:/pele|cabelo|banho|corpo|maquiagem|olhos|l[áa]bio|m[ãa]os|p[ée]s|unha|higiene|aromaterap|[óo]leo|masculin|beb[êe]|\bspa\b|hotelaria|depila|rosto|perfum|sab(ã|a)o|sabonete|creme|beleza|cosm[ée]t|fitness|bem-estar/},
+    {k:"farma",label:"Farmacêuticos e saúde",re:/colirio|oftalm|nasa|otolog|ouvido|medicament|farmac|suplement|vitamin|pomada|antibiot|\bsoro\b|capsula|comprimid|anti-?septic|saude|dermocosm|\bgotas\b|descongest|spray/},
+    {k:"chas",label:"Chás e infusões",re:/\bchas?\b|\bchai\b|infus|tisan|\bervas?\b|\btea(s)?\b|oolong|matcha/},
+    {k:"alimentos",label:"Alimentos e bebidas",re:/aliment|tempero|especiaria|\bcafe|snack|bebida|acucar|\bmel\b|farinha|\bgraos?\b|cereal|\bdoce|condiment/},
+    {k:"textil",label:"Têxtil e vestuário",re:/text|tecid|roupa|vestu|\bfio|algod|malha|linho|jeans|confec|\bla\b/},
+    {k:"quimicos",label:"Químicos e matérias-primas",re:/quimic|solvente|resina|pigment|materia-?prima|corante|aditivo/},
+    {k:"maquinas",label:"Máquinas e equipamentos",re:/maquin|equipament|industri|ferrament/},
+    {k:"eletronicos",label:"Eletrônicos",re:/eletron|circuit|eletric|componente/},
+    {k:"couro",label:"Couro e calçados",re:/couro|calcad|sapato|\bbota|bolsa/},
+    {k:"casa",label:"Casa e decoração",re:/decora|utensilio|movel|cozinha|\bcasa\b/},
+    {k:"cosmeticos",label:"Cosméticos e cuidados pessoais",re:/pele|cabelo|banho|corpo|maquiagem|olhos|labio|\bmaos\b|\bpes\b|unha|higiene|aromaterap|oleo|masculin|bebe|\bspa\b|hotelaria|depila|rosto|perfum|saboa?o|sabonete|creme|beleza|cosmet|fitness|bem-estar/},
   ];
-  function catParent(cat){var c=(cat||"").toLowerCase();for(var i=0;i<PARENTS.length;i++)if(PARENTS[i].re.test(c))return PARENTS[i];return {k:"outros",label:"Outros produtos"};}
+  function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");}
+  function catParent(cat){var c=norm(cat);for(var i=0;i<PARENTS.length;i++)if(PARENTS[i].re.test(c))return PARENTS[i];return {k:"outros",label:"Outros produtos"};}
   function parentByKey(k){for(var i=0;i<PARENTS.length;i++)if(PARENTS[i].k===k)return PARENTS[i];return {k:"outros",label:"Outros produtos"};}
   // Nome limpo para exibir: tira prefixos "A. ", usa a parte em português dos parênteses e capitaliza
   function cleanCat(name){
