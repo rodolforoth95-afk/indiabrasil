@@ -22,6 +22,7 @@ import os
 import re
 import ssl
 import sys
+import http.cookiejar
 import urllib.error
 import urllib.parse
 import subprocess
@@ -133,6 +134,100 @@ def pptx_to_text(path):
     return "\n\n".join(out)
 
 
+def _drive_id(url):
+    for pat in (r"/file/d/([A-Za-z0-9_-]+)", r"[?&]id=([A-Za-z0-9_-]+)", r"/d/([A-Za-z0-9_-]+)"):
+        m = re.search(pat, url)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _ext_from_type(ct):
+    ct = (ct or "").split(";")[0].strip().lower()
+    return {
+        "application/pdf": ".pdf",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+        "application/vnd.ms-excel": ".xls",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+        "application/vnd.ms-powerpoint": ".ppt",
+        "image/jpeg": ".jpg", "image/png": ".png",
+    }.get(ct, "")
+
+
+def fetch_link(url, folder, index):
+    """Baixa o catálogo de um link público (Google Drive / Dropbox / link direto).
+    Devolve o caminho do arquivo salvo, ou None (e imprime o motivo).
+    Pastas (Drive/Dropbox folder) não dá para baixar sem login/API."""
+    u = (url or "").strip()
+    low = u.lower()
+    if "drive.google.com/drive/folders" in low or ("/drive/" in low and "folders" in low):
+        print("  o link é uma PASTA do Google Drive — não dá para baixar sozinho. Abra e baixe à mão.")
+        return None
+    if "dropbox.com" in low and ("/scl/fo/" in low or "/sh/" in low):
+        print("  o link é uma PASTA do Dropbox — não dá para baixar sozinho. Abra e baixe à mão.")
+        return None
+    did = _drive_id(u) if ("drive.google.com" in low or "docs.google.com" in low) else None
+    if did:
+        dl = "https://drive.usercontent.google.com/download?id=%s&export=download" % did
+    elif "dropbox.com" in low:
+        dl = re.sub(r"[?&]dl=0", "", u)
+        dl += ("&" if "?" in dl else "?") + "dl=1"
+    else:
+        dl = u
+    cj = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(cj),
+        urllib.request.HTTPSHandler(context=SSL))
+    opener.addheaders = [("User-Agent", "Mozilla/5.0 (catalogue-fetch)")]
+
+    def get(link):
+        with opener.open(link, timeout=180) as r:
+            return r.read(), {k.lower(): v for k, v in r.headers.items()}, r.geturl()
+
+    try:
+        data, hdrs, final = get(dl)
+    except Exception as e:
+        print("  não consegui baixar o link (%s)" % e)
+        return None
+    ct = (hdrs.get("content-type") or "").lower()
+    # Página de confirmação do Google Drive (arquivo grande / verificação de vírus)
+    if did and "text/html" in ct:
+        body = data.decode("utf-8", "replace")
+        m = re.search(r'name="confirm"\s+value="([^"]+)"', body) or re.search(r"[?&]confirm=([0-9A-Za-z_-]+)", body)
+        uuid = re.search(r'name="uuid"\s+value="([^"]+)"', body)
+        if m:
+            link2 = "https://drive.usercontent.google.com/download?id=%s&export=download&confirm=%s" % (did, m.group(1))
+            if uuid:
+                link2 += "&uuid=" + uuid.group(1)
+            try:
+                data, hdrs, final = get(link2)
+                ct = (hdrs.get("content-type") or "").lower()
+            except Exception as e:
+                print("  não consegui confirmar o download do Drive (%s)" % e)
+                return None
+    if "text/html" in ct:
+        print("  o link não entregou um arquivo (pode ser privado, pedir login, ou ser uma página). Abra à mão.")
+        return None
+    if len(data) > 60 * 1024 * 1024:
+        print("  arquivo do link maior que 60 MB — baixe à mão.")
+        return None
+    name = None
+    cd = hdrs.get("content-disposition") or ""
+    m = re.search(r"filename\*?=(?:UTF-8''|\")?([^\";]+)", cd)
+    if m:
+        name = urllib.parse.unquote(m.group(1)).strip().strip('"')
+    if not name:
+        base = os.path.basename(urllib.parse.urlparse(final).path) or "catalogo"
+        name = base
+    if "." not in name:
+        name += _ext_from_type(ct) or ".pdf"
+    safe = re.sub(r"[^\w.\-]+", "_", name)[-80:].lstrip("_")
+    dest = os.path.join(folder, "%d-%s" % (index, safe))
+    with open(dest, "wb") as f:
+        f.write(data)
+    return dest
+
+
 # --- Comandos ---
 
 def cmd_pending():
@@ -174,6 +269,20 @@ def cmd_download(ref):
             print("  texto: " + os.path.relpath(dest + ".txt", ROOT))
     if s["catalogue_link"]:
         print("link do catálogo: " + s["catalogue_link"])
+        existing = len(s["catalogue_files"] or [])
+        dest = fetch_link(s["catalogue_link"], folder, existing + 1)
+        if dest:
+            print("  baixado do link: " + os.path.relpath(dest, ROOT))
+            ext = dest.lower().rsplit(".", 1)[-1]
+            try:
+                text = xlsx_to_text(dest) if ext == "xlsx" else pptx_to_text(dest) if ext == "pptx" else None
+            except Exception as e:
+                print("  aviso: não consegui converter para texto (%s)" % e)
+                text = None
+            if text is not None:
+                with open(dest + ".txt", "w", encoding="utf-8") as f:
+                    f.write(text)
+                print("  texto: " + os.path.relpath(dest + ".txt", ROOT))
 
 
 def utcnow():

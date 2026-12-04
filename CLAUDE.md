@@ -64,7 +64,9 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
    PDFs: `python3 tools/catalogues.py render IB-XXXX` gera `pages-<arquivo>/pNNN.jpg` + `text.txt`
    (o Read de PDF não funciona neste Mac, falta poppler). Ler o text.txt inteiro e as páginas em JPG
    onde há informação visual (cores, tabelas de medidas, preços em imagem).
-   Se houver `catalogue_link`, tentar abrir (Drive/Dropbox públicos); se não abrir, anotar em `missing_info`.
+   Se houver `catalogue_link`, o `download` já baixa sozinho de links públicos de arquivo do Google Drive,
+   Dropbox ou link direto (salva na mesma pasta como `N-<arquivo>`, e render/images/texto pegam ele igual aos outros).
+   Links de PASTA (Drive/Dropbox folder) não dá para baixar sozinho: abrir à mão; se nada vier, anotar em `missing_info`.
 3. Ler TODO o catálogo e escrever o JSON abaixo num arquivo temporário (no scratchpad, não no projeto).
 4. `python3 tools/catalogues.py save IB-XXXX arquivo.json` grava em `catalogue_summaries`; aparece em /admin.
 5. Fotos para o marketplace: `python3 tools/catalogues.py images IB-XXXX` renderiza a página de cada produto
