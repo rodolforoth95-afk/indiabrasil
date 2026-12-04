@@ -14,9 +14,11 @@ create table if not exists public.products (
   supplier_id   uuid not null references public.suppliers (id) on delete cascade,
   reference     text not null,               -- referência do fornecedor (IB-XXXX)
   code          text,                        -- código do produto no catálogo
-  name          text not null,
+  name          text not null,              -- nome como está no catálogo (idioma original)
+  name_pt       text,                        -- nome traduzido para português (mostrado ao comprador)
   category      text,
   description   text,
+  search_terms  text,                        -- palavras em português p/ busca (sinônimos: "oftalmológico", "colírio"...)
   image_path    text,                        -- arquivo no bucket público product-images
   price_min     numeric,
   price_max     numeric,
@@ -32,6 +34,9 @@ create table if not exists public.products (
 );
 create index if not exists products_supplier_idx on public.products (supplier_id);
 create index if not exists products_category_idx on public.products (category) where published;
+-- Colunas de tradução (para bancos que já tinham a tabela products)
+alter table public.products add column if not exists name_pt text;
+alter table public.products add column if not exists search_terms text;
 alter table public.products enable row level security;
 
 drop policy if exists "anyone reads published products" on public.products;
@@ -75,11 +80,11 @@ begin
   if v_sum is null then raise exception 'Este fornecedor ainda não tem resumo do catálogo'; end if;
 
   delete from public.products where supplier_id = p_supplier;
-  insert into public.products (supplier_id, reference, code, name, category, description, image_path,
+  insert into public.products (supplier_id, reference, code, name, name_pt, category, description, search_terms, image_path,
     price_min, price_max, currency, price_unit, moq, specs, variants, variant_count, certifications, source)
   select p_supplier, v_ref,
     coalesce(p->'specs'->>'Código', p->>'code'),
-    p->>'name', p->>'category', p->>'description', p->>'image',
+    p->>'name', p->>'name_pt', p->>'category', p->>'description', p->>'search_terms', p->>'image',
     nullif(p->>'price_min','')::numeric, nullif(p->>'price_max','')::numeric,
     v_sum->>'currency', p->>'price_unit', p->>'moq',
     coalesce(p->'specs','{}'::jsonb), coalesce(p->'variants','[]'::jsonb),

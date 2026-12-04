@@ -80,11 +80,21 @@ e, se falhar, `job IB-XXXX error "motivo"`. Depois o dono confere no /admin e cl
 
 Formato (textos em português; nomes de produto, SKUs e atributos como no catálogo; não inventar dados,
 o que não estiver no catálogo fica null e vai para `missing_info`):
+TRADUZA PRIMEIRO. Os catálogos vêm em vários idiomas (inglês, hindi, etc.). Antes de categorizar, ENTENDA e traduza
+o nome de cada produto para português. Só depois defina a categoria. O comprador brasileiro só pesquisa em português.
+- `name`: deixe como está no catálogo (idioma original — serve para o fornecedor e para bater com o SKU).
+- `name_pt`: o nome traduzido para português, claro e vendável (ex.: "Moxifloxacin Eye Drops" → "Colírio de Moxifloxacino").
+  É o nome que o comprador vê na vitrine. Se o nome já for em português, repita igual.
+- `search_terms`: uma frase em português (palavras separadas por espaço) com SINÔNIMOS e termos que o brasileiro
+  digitaria para achar o produto — incluindo o termo em português da área, não só o nome. Ex. para um colírio:
+  "oftalmológico colírio olhos visão ocular medicamento remédio" (assim quem busca "oftalmológico" acha). Pense em
+  como o comprador procura, não em como o catálogo escreve.
 Categorias (`category` de cada produto e a lista `categories`): em português, curtas e claras, agrupando por tipo
 (ex.: "Chás de frutas", "Chai", "Infusões de ervas", "Colírios", "Cuidados com a pele"). NÃO use prefixos tipo "A."/"B.",
-nem inglês, nem parênteses com tradução. LEIA O NOME DE CADA PRODUTO e, quando a seção/categoria do catálogo for vaga ou
-genérica, defina a categoria pelo nome do produto usando conhecimento geral (ex.: "Chinese Dianhong Lily Pagoda", "Matcha",
-"Oolong", "Rooibos", "Sencha" são chás; "Dipirona" é medicamento). Nunca deixe uma categoria vaga em inglês como "Speciality". A vitrine junta essas categorias em categorias-mãe (ver marketplace.html: PARENTS/catParent).
+nem inglês, nem parênteses com tradução. LEIA (e traduza) O NOME DE CADA PRODUTO e, quando a seção/categoria do catálogo
+for vaga ou genérica, defina a categoria pelo nome do produto usando conhecimento geral (ex.: "Chinese Dianhong Lily Pagoda",
+"Matcha", "Oolong", "Rooibos", "Sencha" são chás; "Dipirona" é medicamento). Nunca deixe uma categoria vaga em inglês como
+"Speciality". A vitrine junta essas categorias em categorias-mãe (ver marketplace.html: PARENTS/catParent).
 ```json
 {
   "generated_by": "Claude <modelo>", "source_files": ["1-catalogue.pdf"],
@@ -94,7 +104,8 @@ genérica, defina a categoria pelo nome do produto usando conhecimento geral (ex
   "terms": {"moq": null, "payment": null, "incoterms": null, "lead_time": null, "packaging": null, "samples": null},
   "certifications": ["..."],
   "products": [{
-    "name": "...", "category": "...", "description": "...",
+    "name": "...", "name_pt": "nome traduzido p/ português", "category": "...",
+    "search_terms": "sinônimos e termos em português que o comprador digitaria", "description": "...",
     "price_min": 0.0, "price_max": 0.0, "price_unit": "kg | pc | m ...",
     "moq": null, "hs_code": null, "packaging": null, "certifications": [], "source": "p. 4",
     "source_file": "só se houver mais de um PDF", "image": "preenchido pelo comando images",

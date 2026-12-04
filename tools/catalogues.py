@@ -290,7 +290,8 @@ def cmd_publish(ref):
         specs = p.get("specs") or {}
         variants = p.get("variants") or []
         rows.append({"supplier_id": s["id"], "reference": ref, "code": specs.get("Código") or p.get("code"),
-                     "name": p["name"], "category": p.get("category"), "description": p.get("description"),
+                     "name": p["name"], "name_pt": p.get("name_pt"), "category": p.get("category"),
+                     "description": p.get("description"), "search_terms": p.get("search_terms"),
                      "image_path": p.get("image"), "price_min": num(p.get("price_min")), "price_max": num(p.get("price_max")),
                      "currency": summary.get("currency"), "price_unit": p.get("price_unit"), "moq": p.get("moq"),
                      "specs": specs, "variants": variants, "variant_count": len(variants),

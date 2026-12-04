@@ -320,7 +320,8 @@ footer p{margin:.4rem 0 0}
   var SUPABASE_ANON_KEY="sb_publishable_rOCe8m9bS5WTyUhS59fsQA_FEoMGE4C"; // publishable: só lê o que as regras do banco liberam
   var IMG=SUPABASE_URL+"/storage/v1/object/public/product-images/";
   var SITE="https://www.indiabrasil.com.br", BASE="/marketplace";
-  var COLS="id,name,category,image_path,price_min,price_max,currency,price_unit,moq,variant_count,supplier_id,reference,code,created_at,specs";
+  var COLS="id,name,name_pt,category,image_path,price_min,price_max,currency,price_unit,moq,variant_count,supplier_id,reference,code,created_at,specs";
+  function pname(p){return (p.name_pt&&p.name_pt.trim())?p.name_pt:p.name;}
   // Mesma sessão da área do comprador (/comprador): se a pessoa entrou lá, o topo mostra "Olá, …"
   var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{storageKey:"ib-buyer-auth"}});
   var $=function(id){return document.getElementById(id);};
@@ -514,7 +515,7 @@ footer p{margin:.4rem 0 0}
           im.illus?h("span",{class:"illus-tag"},"Ilustrativa"):null,
           h("div",{class:"badges"},[s&&s.verified?h("span",{class:"badge v"},"✓ Verificado"):null,tg.slice(0,s&&s.verified?1:2).map(function(t){return h("span",{class:"badge"+(/amostra/i.test(t)?" o":"")},t);})])]),
         h("div",{class:"bd"},[
-          h("div",{class:"nm"},p.name),
+          h("div",{class:"nm"},pname(p)),
           // No cartão, "a partir de" o menor preço: mais curto e mais atraente que a faixa inteira
           pt?h("div",{class:"pr"},[h("small",null,p.price_max!=null&&p.price_max!==p.price_min?"a partir de ":""),money(p.price_min!=null?p.price_min:p.price_max,p.currency),h("small",null,p.price_unit?" /"+p.price_unit:"")]):h("div",{class:"pr ask"},"Preço sob consulta"),
           h("div",{class:"mq"},p.moq?"Pedido mín.: "+p.moq:"Pedido mínimo a combinar"),
@@ -644,7 +645,7 @@ footer p{margin:.4rem 0 0}
     if(q)track("search",{query:q.slice(0,200)});
     var x=sb.from("products").select(COLS).eq("published",true);
     // Cada palavra precisa aparecer em algum campo (nome, categoria, descrição ou código)
-    q.split(/\s+/).filter(Boolean).forEach(function(w){x=x.or(["name","category","description","code"].map(function(c){return c+".ilike.*"+w+"*";}).join(","));});
+    q.split(/\s+/).filter(Boolean).forEach(function(w){x=x.or(["name","name_pt","category","description","search_terms","code"].map(function(c){return c+".ilike.*"+w+"*";}).join(","));});
     if(cat)x=x.eq("category",cat);
     else if(grp){var gs=(await categories()).filter(function(c){return catParent(c.name).k===grp;}).map(function(c){return c.name;});x=gs.length?x.in("category",gs):x.eq("category","__none__");}
     if(price)x=x.not("price_min","is",null);
@@ -692,11 +693,11 @@ footer p{margin:.4rem 0 0}
     var specs=p.specs||{},vars=p.variants||[],tiers=specs._tiers||[],tg=tags(p);
     var opts=vars.map(function(x){return (x.attributes&&(x.attributes.Cor||x.attributes.Color||x.attributes.Opção))||x.name;}).filter(Boolean);
     var sizes=specs.Tamanhos||(vars[0]&&vars[0].attributes&&(vars[0].attributes.Tamanhos||vars[0].attributes.Size));
-    var desc=(p.description||p.name)+" Fabricante indiano"+(s.verified?" verificado":"")+". Peça orçamento sem custo na India Brasil.";
-    var ld={"@context":"https://schema.org","@type":"Product",name:p.name,description:p.description||p.name,sku:p.code||undefined,category:p.category||undefined,
+    var desc=(p.description||pname(p))+" Fabricante indiano"+(s.verified?" verificado":"")+". Peça orçamento sem custo na India Brasil.";
+    var ld={"@context":"https://schema.org","@type":"Product",name:pname(p),description:p.description||pname(p),sku:p.code||undefined,category:p.category||undefined,
       image:(!im.illus&&im.src)?[im.src]:undefined,brand:{"@type":"Brand",name:"Fornecedor "+p.reference}};
     if(pt)ld.offers={"@type":"AggregateOffer",priceCurrency:p.currency||"USD",lowPrice:p.price_min!=null?p.price_min:p.price_max,highPrice:p.price_max!=null?p.price_max:p.price_min};
-    seo(p.name+" | Fabricante indiano | India Brasil",desc.slice(0,300),productUrl(p),ld);
+    seo(pname(p)+" | Fabricante indiano | India Brasil",desc.slice(0,300),productUrl(p),ld);
     track("view_product",{product_id:p.id});
 
     // Opções escolhidas pelo comprador vão para os detalhes do pedido
@@ -745,7 +746,8 @@ footer p{margin:.4rem 0 0}
         im.illus?h("div",{class:"illus-note"},[h("b",null,"Imagem ilustrativa"),h("span",null,im.sibling?"Este item ainda não tem foto própria no catálogo — mostramos outra imagem do mesmo fornecedor. Peça a foto real do produto ao pedir o orçamento.":"Este item ainda não tem foto no catálogo. Peça a foto real do produto ao pedir o orçamento.")])
         :(specs._credit?h("p",{class:"credit"},["Foto: ",specs._credit_url?h("a",{href:specs._credit_url,target:"_blank",rel:"noopener"},specs._credit):specs._credit]):null)]),
       h("div",{class:"pinfo"},[
-        h("h1",null,p.name),
+        h("h1",null,pname(p)),
+        (p.name_pt&&p.name_pt.trim()&&p.name_pt.trim()!==p.name)?h("div",{class:"muted",style:"margin:-4px 0 6px;font-size:.9rem"},"Nome no catálogo: "+p.name):null,
         h("div",{class:"chips"},[s.verified?h("span",{class:"v"},"✓ Fornecedor verificado"):null,tg.map(function(t){return h("span",null,t);})]),
         h("div",{class:"pbox"},[
           tiers.length?h("div",{class:"tiers"},tierEls):pt?h("div",{class:"price"},[pt,h("small",{class:"muted",style:"font-size:.9rem;font-weight:500"},p.price_unit?" /"+p.price_unit:"")]):h("div",{class:"price ask"},"Preço sob consulta – peça seu orçamento"),
