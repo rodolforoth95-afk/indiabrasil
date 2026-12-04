@@ -253,7 +253,7 @@ footer{text-align:center;color:var(--muted);font-size:.85rem;padding:0 1rem 2rem
 
     <div class="card">
       <form id="reg" novalidate>
-        <div class="hp" aria-hidden="true"><label for="company_fax">Leave this empty</label><input type="text" id="company_fax" name="company_fax" tabindex="-1" autocomplete="off"></div>
+        <div class="hp" aria-hidden="true"><label for="hp_check">Leave this empty</label><input type="text" id="hp_check" name="hp_check" tabindex="-1" autocomplete="off" aria-hidden="true"></div>
 
         <!-- STEP 1 -->
         <section class="step show" data-step="1" aria-labelledby="s1">
@@ -531,7 +531,9 @@ footer{text-align:center;color:var(--muted);font-size:.85rem;padding:0 1rem 2rem
 
   async function submit(){
     $("alert").classList.remove("show");
-    if($("company_fax").value){finish({contact_name:"",reference:ref()});return;} // bot
+    // Honeypot: um robô cego preenche este campo oculto. NÃO fingir sucesso (isso perdia o lead
+    // de quem fosse pego por engano, ex.: autofill do navegador): manda para o WhatsApp, um canal humano.
+    if($("hp_check").value){fail("We could not verify your submission automatically. Please complete your registration with us on WhatsApp.");return;}
     var data=collect(); data.reference=ref();
     lock(true);
     try{
