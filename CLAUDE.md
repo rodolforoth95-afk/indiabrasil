@@ -6,7 +6,10 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
 ## Estrutura
 - index.html – landing page para fornecedores indianos (em inglês)
 - register.html – cadastro em 4 etapas, grava no Supabase (tabela `suppliers`, bucket `catalogues`)
-- admin.html – área do administrador (/admin): login Supabase Auth, só para quem está em `public.admins`
+- admin.html – área do administrador (/admin): login Supabase Auth, só para quem está em `public.admins`.
+  Abas no topo: Cadastros (fornecedores), Visitas (landing/register, tabela site_visits), Marketplace
+  (#/marketplace, atividade dos compradores: acessos, buscas, produtos, cotações, pedidos e conversas –
+  lê marketplace_events + rfqs origin='marketplace' + rfq_messages + buyers, tudo no cliente) e Orçamentos
 - portal.html – "Supplier Centre" do fornecedor (/portal, em inglês), no mesmo padrão da conta do comprador:
   menu lateral, painel com números, enquiries (RFQs) com espaço de cotação e chat, mensagens, desempenho na vitrine
   (impressões, visualizações, funil, origem), produtos com qualidade do anúncio, catálogos, empresa e segurança.

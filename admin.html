@@ -119,7 +119,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
 <body>
 <header><div class="in">
   <a href="/admin"><img src="/assets/logo/india-brazil-logo-white.svg" alt="India Brazil"></a>
-  <div class="who" id="who" hidden><a href="#/visitas" style="color:#fff;font-weight:600;text-decoration:none">Visitas</a><a href="/admin-orcamentos" style="color:#fff;font-weight:600;text-decoration:none">Orçamentos</a><span id="whoEmail"></span><button class="btn btn-ghost btn-sm" id="logout" type="button">Sair</button></div>
+  <div class="who" id="who" hidden><a href="#" style="color:#fff;font-weight:600;text-decoration:none">Cadastros</a><a href="#/visitas" style="color:#fff;font-weight:600;text-decoration:none">Visitas</a><a href="#/marketplace" style="color:#fff;font-weight:600;text-decoration:none">Marketplace</a><a href="/admin-orcamentos" style="color:#fff;font-weight:600;text-decoration:none">Orçamentos</a><span id="whoEmail"></span><button class="btn btn-ghost btn-sm" id="logout" type="button">Sair</button></div>
 </div></header>
 
 <main>
@@ -438,7 +438,8 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     views.forEach(function(r){var k=lkey(r.created_at);if(!by[k])return;by[k].views++;var pid=r.ip||r.visitor||r.session;if(pid)by[k].ppl[pid]=1;});
     return Object.keys(by).sort().map(function(k){return {k:k,views:by[k].views,people:Object.keys(by[k].ppl).length};});
   }
-  function trendChart(series){
+  function trendChart(series,opts){
+    opts=opts||{};var cTitle=opts.title||"Visitas por dia",aLabel=opts.aLabel||"Páginas abertas",bLabel=opts.bLabel||"Pessoas por dia (por IP)";
     var W=720,H=185,PL=38,PR=14,PT=12,PB=24,n=series.length;
     var maxV=Math.max.apply(null,[1].concat(series.map(function(d){return Math.max(d.views,d.people);})));
     var step=Math.max(1,Math.ceil(maxV/4)),yMax=step*4;
@@ -447,16 +448,17 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     var area="M"+X(0)+" "+(H-PB),lv="",lp="";series.forEach(function(d,i){area+=" L"+X(i)+" "+Y(d.views);lv+=(i?" L":"M")+X(i)+" "+Y(d.views);lp+=(i?" L":"M")+X(i)+" "+Y(d.people);});area+=" L"+X(n-1)+" "+(H-PB)+" Z";
     var dots="";series.forEach(function(d,i){dots+='<circle cx="'+X(i)+'" cy="'+Y(d.people)+'" r="3" fill="var(--orange)"/>';});
     var xl="",every=Math.max(1,Math.ceil(n/7));series.forEach(function(d,i){if(i%every===0||i===n-1)xl+='<text x="'+X(i)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" fill="var(--muted)">'+dayLabel(d.k)+'</text>';});
-    var svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;height:auto" role="img" aria-label="Visitas por dia"><defs><linearGradient id="vgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--green)" stop-opacity=".30"/><stop offset="1" stop-color="var(--green)" stop-opacity="0"/></linearGradient></defs>'+g+'<path d="'+area+'" fill="url(#vgrad)"/><path d="'+lv+'" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linejoin="round"/><path d="'+lp+'" fill="none" stroke="var(--orange)" stroke-width="2" stroke-linejoin="round"/>'+dots+xl+'</svg>';
-    var box=h("div",{class:"card",style:"margin-bottom:16px"},[h("h3",null,"Visitas por dia")]);
+    var svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;height:auto" role="img" aria-label="'+cTitle+'"><defs><linearGradient id="vgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--green)" stop-opacity=".30"/><stop offset="1" stop-color="var(--green)" stop-opacity="0"/></linearGradient></defs>'+g+'<path d="'+area+'" fill="url(#vgrad)"/><path d="'+lv+'" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linejoin="round"/><path d="'+lp+'" fill="none" stroke="var(--orange)" stroke-width="2" stroke-linejoin="round"/>'+dots+xl+'</svg>';
+    var box=h("div",{class:"card",style:"margin-bottom:16px"},[h("h3",null,cTitle)]);
     var hold=h("div");hold.innerHTML=svg;box.appendChild(hold);
-    box.appendChild(h("div",{style:"display:flex;gap:1.2rem;flex-wrap:wrap;font-size:.85rem;margin-top:.5rem"},[chip("var(--green)","bar","Páginas abertas"),chip("var(--orange)","line","Pessoas por dia (por IP)")]));
+    box.appendChild(h("div",{style:"display:flex;gap:1.2rem;flex-wrap:wrap;font-size:.85rem;margin-top:.5rem"},[chip("var(--green)","bar",aLabel),chip("var(--orange)","line",bLabel)]));
     return box;
   }
-  function funnelChart(steps){
-    if(!steps.length)return breakdown("Funil do cadastro",[]);
+  function funnelChart(steps,opts){
+    opts=opts||{};var fTitle=opts.title||"Funil do cadastro",fNote=opts.note||"Pessoas diferentes em cada etapa (% em relação à etapa 1)";
+    if(!steps.length)return breakdown(fTitle,[]);
     var top=Math.max.apply(null,[1].concat(steps.map(function(s){return s[1];})));
-    return h("div",{class:"card"},[h("h3",null,"Funil do cadastro"),h("p",{class:"muted",style:"margin:-.3rem 0 .6rem;font-size:.85rem"},"Pessoas diferentes em cada etapa (% em relação à etapa 1)"),
+    return h("div",{class:"card"},[h("h3",null,fTitle),h("p",{class:"muted",style:"margin:-.3rem 0 .6rem;font-size:.85rem"},fNote),
       h("div",null,steps.map(function(s,i){var pct=Math.round(s[1]/top*100);return h("div",{style:"margin:.4rem 0"},[
         h("div",{style:"display:flex;justify-content:space-between;font-size:.86rem;margin-bottom:.15rem"},[h("span",null,s[0]),h("b",null,s[1]+(i?"  ·  "+pct+"%":""))]),
         h("div",{style:"height:16px;background:var(--chip);border-radius:6px;overflow:hidden"},h("div",{style:"height:100%;width:"+Math.max(5,pct)+"%;border-radius:6px;background:linear-gradient(90deg,var(--green),var(--green-2))"}))]);}))]);
@@ -569,11 +571,95 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     vd.appendChild(h("div",{class:"card",style:"padding:14px"},[h("h3",null,"Últimas visitas"+(allList.length>list.length?" ("+list.length+" de "+allList.length+" – role para ver mais)":"")),tbl]));
   }
 
-  // --- Rotas: #/visitas mostra as visitas; #/IB-XXXX abre o detalhe ---
+  // --- Marketplace (indiabrasil.com.br, lado comprador): marketplace_events + rfqs + rfq_messages ---
+  var MKT_EVT={view_home:"Abriu a vitrine",search:"Buscou",view_product:"Viu um produto",view_supplier:"Viu um fornecedor",
+    add_to_list:"Adicionou à lista",start_quote:"Iniciou cotação",quote_sent:"Enviou cotação",sample_sent:"Pediu amostra",
+    sourcing_sent:"Pedido sob medida",signup:"Criou conta de comprador",impressions:"Produtos exibidos",click_whatsapp:"Clicou no WhatsApp"};
+  var ORDER_STATUS={open:"Aberto",quoted:"Cotado",negotiating:"Negociando",won:"Ganho",lost:"Perdido",closed:"Fechado"};
+  var REQ_TYPE={quote:"Cotação",sample:"Amostra",sourcing:"Sob medida"};
+  var marketDays=7;
+  async function renderMarket(){
+    var d=$("detail");d.textContent="";show("detail");
+    var since=new Date(Date.now()-marketDays*864e5).toISOString(),sinceMs=Date.parse(since);
+    d.appendChild(h("div",{class:"head"},[h("div",null,[h("h1",null,"Marketplace"),h("p",{class:"muted",style:"margin:.3rem 0 0"},"Atividade dos compradores no marketplace (indiabrasil.com.br): acessos, buscas, produtos, cotações, pedidos e conversas.")])]));
+    var bar=h("div",{class:"bar"},[h("a",{class:"btn btn-ghost btn-sm",href:"#"},"← Cadastros"),h("b",{style:"margin-left:.4rem"},"Período:")].concat([1,3,7,30].map(function(n){
+      return h("button",{type:"button",class:"btn btn-sm"+(n===marketDays?"":" btn-ghost"),onclick:function(){marketDays=n;renderMarket().catch(fail);}},n===1?"24 horas":n+" dias");
+    })));
+    d.appendChild(bar);
+    var md=h("div",{class:"vdash"});d.appendChild(md);
+    md.appendChild(h("div",{class:"card"},h("p",{class:"muted"},"Carregando…")));
+    var res=await Promise.all([
+      sb.from("marketplace_events").select("created_at,event,product_id,query,session,source,referrer,utm_source,utm_campaign,device").gte("created_at",since).order("created_at",{ascending:false}).limit(10000),
+      sb.from("rfqs").select("created_at,status,order_data,origin,request_type,product_id").gte("created_at",since).limit(10000),
+      sb.from("rfq_messages").select("created_at,sender_role").gte("created_at",since).limit(10000),
+      sb.from("buyers").select("id,created_at").limit(10000),
+      sb.from("products").select("id,name,name_pt,category").limit(10000)
+    ]);
+    md.textContent="";
+    var ev=res[0];
+    if(ev.error){md.appendChild(h("div",{class:"card empty"},/marketplace_events|relation|schema cache/.test(ev.error.message||"")?"O rastreamento do marketplace ainda não está ligado no banco. Rode docs/marketplace-setup.sql e docs/supplier-analytics.sql no Supabase (SQL Editor → Run).":"Erro: "+ev.error.message));return;}
+    var rows=ev.data||[];
+    var rfqs=res[1].error?[]:(res[1].data||[]);
+    var msgs=res[2].error?null:(res[2].data||[]);
+    var buyersAll=res[3].error?null:(res[3].data||[]);
+    var prods=res[4].error?[]:(res[4].data||[]);
+    var pmap={};prods.forEach(function(p){pmap[p.id]={name:(p.name_pt&&p.name_pt.trim())?p.name_pt:p.name,category:p.category};});
+    var pname=function(id){return (pmap[id]&&pmap[id].name)||"(produto removido)";};
+    var pcat=function(id){return (pmap[id]&&pmap[id].category)||null;};
+    var cnt=function(e){return rows.filter(function(r){return r.event===e;}).length;};
+    var uniqSess=function(f){var s={};rows.forEach(function(r){if(f(r)&&r.session)s[r.session]=1;});return Object.keys(s).length;};
+    var sessionsAll=uniqSess(function(){return true;});
+    var mktRfqs=rfqs.filter(function(r){return r.origin==="marketplace";});
+    var confirmed=function(r){return !!(r.order_data&&r.order_data.confirmed_at);};
+    var buyersNew=buyersAll==null?null:buyersAll.filter(function(b){return b.created_at>=since;}).length;
+    md.appendChild(h("div",{class:"tiles"},[
+      [sessionsAll,"Visitantes (sessões)"],[cnt("view_product"),"Produtos vistos"],[cnt("search"),"Buscas"],[cnt("view_supplier"),"Vitrines vistas"],
+      [cnt("add_to_list"),"Adições à lista"],[cnt("start_quote"),"Cotações iniciadas"],[buyersNew==null?cnt("signup"):buyersNew,"Compradores novos"],
+      [mktRfqs.length,"Pedidos (cotação)"],[mktRfqs.filter(confirmed).length,"Compras confirmadas"],[msgs==null?"–":msgs.length,"Conversas (mensagens)"]
+    ].map(function(t){return h("div",{class:"tile"},[h("b",null,String(t[0])),h("span",null,t[1])]);})));
+    md.appendChild(trendChart(dailySeries(rows.filter(function(r){return r.event==="view_product";}),sinceMs,marketDays),{title:"Acessos por dia",aLabel:"Produtos vistos",bLabel:"Visitantes por dia"}));
+    var steps=[
+      ["Acessaram o marketplace",sessionsAll],
+      ["Buscaram ou viram produto",uniqSess(function(r){return r.event==="search"||r.event==="view_product";})],
+      ["Adicionaram à lista",uniqSess(function(r){return r.event==="add_to_list";})],
+      ["Iniciaram cotação",uniqSess(function(r){return r.event==="start_quote";})]
+    ];if(!steps.some(function(s){return s[1];}))steps=[];
+    var pipe=[
+      ["Pedidos enviados",mktRfqs.length],
+      ["Negociando / cotados",mktRfqs.filter(function(r){return r.status!=="open";}).length],
+      ["Compras confirmadas",mktRfqs.filter(confirmed).length]
+    ];if(!pipe.some(function(s){return s[1];}))pipe=[];
+    var viewRows=rows.filter(function(r){return r.event==="view_product";});
+    var searchRows=rows.filter(function(r){return r.event==="search"&&r.query;});
+    md.appendChild(h("div",{class:"grid"},[
+      steps.length?funnelChart(steps,{title:"Funil do marketplace",note:"Sessões diferentes em cada etapa (% em relação à etapa 1)"}):null,
+      pipe.length?funnelChart(pipe,{title:"Pipeline de pedidos",note:"Pedidos vindos do marketplace no período (% em relação a pedidos enviados)"}):null,
+      donut("Aparelho",countBy(rows,function(r){return r.device==="mobile"?"Celular":r.device==="desktop"?"Computador":"Outro";}),["var(--green)","var(--orange)","var(--muted)"]),
+      breakdown("Produtos mais vistos",countBy(viewRows,function(r){return r.product_id?pname(r.product_id):null;})),
+      breakdown("Categorias mais vistas",countBy(viewRows,function(r){return r.product_id?pcat(r.product_id):null;})),
+      breakdown("Buscas mais feitas",countBy(searchRows,function(r){return r.query;})),
+      breakdown("Origem",countBy(rows,function(r){return SRC[r.source]||"Direto";})),
+      breakdown("Site / campanha de origem",countBy(rows.filter(function(r){return r.referrer||r.utm_source;}),function(r){return r.utm_source?r.utm_source+(r.utm_campaign?" / "+r.utm_campaign:""):r.referrer;})),
+      breakdown("Pedidos por situação",countBy(mktRfqs,function(r){return ORDER_STATUS[r.status]||r.status;})),
+      breakdown("Tipo de pedido",countBy(mktRfqs,function(r){return REQ_TYPE[r.request_type]||r.request_type;}))
+    ]));
+    var act=rows.filter(function(r){return r.event!=="impressions";}),actL=act.slice(0,120);
+    var tbl=actL.length?h("div",{class:"vlist"},h("table",{class:"tbl"},[h("thead",null,h("tr",null,["Quando","O que","Produto / busca","Origem","Aparelho"].map(function(t){return h("th",null,t);}))),
+      h("tbody",null,actL.map(function(r){return h("tr",null,[
+        h("td",{style:"white-space:nowrap"},when(r.created_at)),
+        h("td",null,h("b",null,MKT_EVT[r.event]||r.event)),
+        h("td",{style:"overflow-wrap:anywhere"},r.query?("“"+r.query+"”"):r.product_id?pname(r.product_id):"–"),
+        h("td",null,(SRC[r.source]||"Direto")+(r.referrer?" · "+r.referrer:"")),
+        h("td",null,r.device==="mobile"?"Celular":r.device==="desktop"?"Computador":"–")]);}))])):h("div",{class:"empty"},"Nenhuma atividade no período.");
+    md.appendChild(h("div",{class:"card",style:"padding:14px"},[h("h3",null,"Últimas atividades"+(act.length>actL.length?" (120 mais recentes de "+act.length+")":"")),tbl]));
+  }
+
+  // --- Rotas: #/visitas, #/marketplace, #/IB-XXXX abre o detalhe ---
   function route(){
     var m=location.hash.match(/^#\/(.+)$/);
     var vm=location.hash.match(/^#\/visitante\/(.+)$/);
     if(location.hash==="#/visitas")renderVisits().catch(fail);
+    else if(location.hash==="#/marketplace")renderMarket().catch(fail);
     else if(vm)renderVisitor(decodeURIComponent(vm[1])).catch(fail);
     else if(m)renderDetail(decodeURIComponent(m[1])).catch(fail);
     else{show("list");renderList();}
