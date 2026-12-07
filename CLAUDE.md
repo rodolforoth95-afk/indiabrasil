@@ -26,7 +26,7 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
   Envia para api/v.js (função da Vercel), que acrescenta IP, país, estado e cidade (cabeçalhos x-vercel-ip-*); IP apagado
   após 90 dias (pg_cron). /admin: "Visitas" (#/visitas), histórico do aparelho (#/visitante/<id>) e "Como chegou ao site" no cadastro.
   Dashboard de visitas: KPIs (inclui pessoas únicas por IP), gráfico de visitas por dia (páginas + pessoas/IP), funil visual do cadastro e donuts (aparelho, origem)
-- privacy.html – política de privacidade (/privacy, LGPD + DPDP); razão social e CNPJ ainda "[to be completed]"
+- privacy.html – política de privacidade (/privacy, LGPD + DPDP); controlador Fpj Estacionamentos Ltda (nome fantasia Grupo FPJ), CNPJ 22.451.134/0001-61
 - admin-orcamentos.html – time cria RFQs, vê cotações e conversa no chat (/admin-orcamentos, mesmo login do /admin)
 - marketplace.html – vitrine pública B2B (/marketplace, português; endereços reais /marketplace/produto/<id>/<nome>, ver rewrite no vercel.json): busca, categorias, produto com cotação rápida, lista de cotação, vitrine do fornecedor
   (o comprador vê "Fornecedor IB-XXXX", nunca nome/contato: o meio de campo é da India Brasil)
