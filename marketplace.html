@@ -366,13 +366,10 @@ footer p{margin:.4rem 0 0}
     o.device=matchMedia("(max-width: 760px)").matches?"mobile":"desktop";
     return o;
   })();
-  // Se o banco ainda não tiver as colunas novas (docs/supplier-analytics.sql), grava só o básico, como antes
-  var OLD_EVENTS=["view_home","search","view_product","add_to_list","start_quote"];
+  // Envia para a função da Vercel (/api/m), que acrescenta IP, país e cidade (o navegador não escolhe).
   function track(event,extra){
-    extra=extra||{};
-    sb.from("marketplace_events").insert(Object.assign({session:SID,event:event},ORIGIN,extra)).then(function(r){
-      if(r.error&&OLD_EVENTS.indexOf(event)>-1)sb.from("marketplace_events").insert({session:SID,event:event,product_id:extra.product_id||null,query:extra.query||null}).then(function(){},function(){});
-    },function(){});
+    try{fetch("/api/m",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(Object.assign({session:SID,event:event},ORIGIN,extra||{})),keepalive:true}).catch(function(){});}catch(e){}
   }
   // Impressões: quais produtos o comprador realmente viu na tela (enviadas em lotes, uma vez por cartão)
   var seen=[],seenTimer=null;

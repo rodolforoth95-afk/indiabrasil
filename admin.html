@@ -589,7 +589,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     var md=h("div",{class:"vdash"});d.appendChild(md);
     md.appendChild(h("div",{class:"card"},h("p",{class:"muted"},"Carregando…")));
     var res=await Promise.all([
-      sb.from("marketplace_events").select("created_at,event,product_id,query,session,source,referrer,utm_source,utm_campaign,device").gte("created_at",since).order("created_at",{ascending:false}).limit(10000),
+      sb.from("marketplace_events").select("created_at,event,product_id,query,session,source,referrer,utm_source,utm_campaign,device,ip,country,region,city").gte("created_at",since).order("created_at",{ascending:false}).limit(10000),
       sb.from("rfqs").select("created_at,status,order_data,origin,request_type,product_id").gte("created_at",since).limit(10000),
       sb.from("rfq_messages").select("created_at,sender_role").gte("created_at",since).limit(10000),
       sb.from("buyers").select("id,created_at").limit(10000),
@@ -612,8 +612,9 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     var mktRfqs=rfqs.filter(function(r){return r.origin==="marketplace";});
     var confirmed=function(r){return !!(r.order_data&&r.order_data.confirmed_at);};
     var buyersNew=buyersAll==null?null:buyersAll.filter(function(b){return b.created_at>=since;}).length;
+    var uips={};rows.forEach(function(r){if(r.ip)uips[r.ip]=1;});var ipCount=Object.keys(uips).length;
     md.appendChild(h("div",{class:"tiles"},[
-      [sessionsAll,"Visitantes (sessões)"],[cnt("view_product"),"Produtos vistos"],[cnt("search"),"Buscas"],[cnt("view_supplier"),"Vitrines vistas"],
+      [sessionsAll,"Visitantes (sessões)"],[ipCount,"Pessoas únicas (IP)"],[cnt("view_product"),"Produtos vistos"],[cnt("search"),"Buscas"],[cnt("view_supplier"),"Vitrines vistas"],
       [cnt("add_to_list"),"Adições à lista"],[cnt("start_quote"),"Cotações iniciadas"],[buyersNew==null?cnt("signup"):buyersNew,"Compradores novos"],
       [mktRfqs.length,"Pedidos (cotação)"],[mktRfqs.filter(confirmed).length,"Compras confirmadas"],[msgs==null?"–":msgs.length,"Conversas (mensagens)"]
     ].map(function(t){return h("div",{class:"tile"},[h("b",null,String(t[0])),h("span",null,t[1])]);})));
@@ -639,17 +640,20 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       breakdown("Categorias mais vistas",countBy(viewRows,function(r){return r.product_id?pcat(r.product_id):null;})),
       breakdown("Buscas mais feitas",countBy(searchRows,function(r){return r.query;})),
       breakdown("Origem",countBy(rows,function(r){return SRC[r.source]||"Direto";})),
+      breakdown("País",countBy(rows.filter(function(r){return r.country;}),country)),
+      breakdown("Cidade",countBy(rows.filter(function(r){return r.city;}),function(r){return r.city+(r.country?" ("+r.country+")":"");})),
       breakdown("Site / campanha de origem",countBy(rows.filter(function(r){return r.referrer||r.utm_source;}),function(r){return r.utm_source?r.utm_source+(r.utm_campaign?" / "+r.utm_campaign:""):r.referrer;})),
       breakdown("Pedidos por situação",countBy(mktRfqs,function(r){return ORDER_STATUS[r.status]||r.status;})),
       breakdown("Tipo de pedido",countBy(mktRfqs,function(r){return REQ_TYPE[r.request_type]||r.request_type;}))
     ]));
     var act=rows.filter(function(r){return r.event!=="impressions";}),actL=act.slice(0,120);
-    var tbl=actL.length?h("div",{class:"vlist"},h("table",{class:"tbl"},[h("thead",null,h("tr",null,["Quando","O que","Produto / busca","Origem","Aparelho"].map(function(t){return h("th",null,t);}))),
+    var tbl=actL.length?h("div",{class:"vlist"},h("table",{class:"tbl"},[h("thead",null,h("tr",null,["Quando","O que","Produto / busca","Origem","Local","IP","Aparelho"].map(function(t){return h("th",null,t);}))),
       h("tbody",null,actL.map(function(r){return h("tr",null,[
         h("td",{style:"white-space:nowrap"},when(r.created_at)),
         h("td",null,h("b",null,MKT_EVT[r.event]||r.event)),
         h("td",{style:"overflow-wrap:anywhere"},r.query?("“"+r.query+"”"):r.product_id?pname(r.product_id):"–"),
         h("td",null,(SRC[r.source]||"Direto")+(r.referrer?" · "+r.referrer:"")),
+        h("td",null,place(r)),h("td",{class:"mono"},r.ip||"–"),
         h("td",null,r.device==="mobile"?"Celular":r.device==="desktop"?"Computador":"–")]);}))])):h("div",{class:"empty"},"Nenhuma atividade no período.");
     md.appendChild(h("div",{class:"card",style:"padding:14px"},[h("h3",null,"Últimas atividades"+(act.length>actL.length?" (120 mais recentes de "+act.length+")":"")),tbl]));
   }

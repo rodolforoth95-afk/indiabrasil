@@ -270,7 +270,8 @@ a.row:hover{background:var(--chip)}
   function busy(f,on){Array.prototype.forEach.call(f.querySelectorAll("button[type=submit]"),function(b){b.disabled=on;});}
   function errEl(f){return f.querySelector(".err");}
   var SID=(function(){try{var x=sessionStorage.getItem("ib-sid");if(!x){x=Math.random().toString(36).slice(2)+Date.now().toString(36);sessionStorage.setItem("ib-sid",x);}return x;}catch(e){return null;}})();
-  function track(event,extra){sb.from("marketplace_events").insert(Object.assign({session:SID,event:event},extra||{})).then(function(){},function(){});}
+  // Envia para a função da Vercel (/api/m), que acrescenta IP, país e cidade (o navegador não escolhe).
+  function track(event,extra){try{fetch("/api/m",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({session:SID,event:event},extra||{})),keepalive:true}).catch(function(){});}catch(e){}}
   function mask(v){v=v.replace(/\D/g,"").slice(0,11);return v.length>10?v.replace(/(\d{2})(\d{5})(\d{0,4})/,"($1) $2-$3"):v.replace(/(\d{2})(\d{0,4})(\d{0,4})/,function(_,a,b,c){return "("+a+") "+b+(c?"-"+c:"");}).replace(/\) $|-$/,"");}
   function cnpjMask(v){v=v.replace(/\D/g,"").slice(0,14);return v.replace(/^(\d{2})(\d)/,"$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/,"$1.$2.$3").replace(/\.(\d{3})(\d)/,".$1/$2").replace(/(\d{4})(\d)/,"$1-$2");}
 

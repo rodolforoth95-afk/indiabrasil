@@ -8,8 +8,8 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
 - register.html – cadastro em 4 etapas, grava no Supabase (tabela `suppliers`, bucket `catalogues`)
 - admin.html – área do administrador (/admin): login Supabase Auth, só para quem está em `public.admins`.
   Abas no topo: Cadastros (fornecedores), Visitas (landing/register, tabela site_visits), Marketplace
-  (#/marketplace, atividade dos compradores: acessos, buscas, produtos, cotações, pedidos e conversas –
-  lê marketplace_events + rfqs origin='marketplace' + rfq_messages + buyers, tudo no cliente) e Orçamentos
+  (#/marketplace, atividade dos compradores: acessos, buscas, produtos, cotações, pedidos, conversas, IP,
+  país e cidade – lê marketplace_events + rfqs origin='marketplace' + rfq_messages + buyers, tudo no cliente) e Orçamentos
 - portal.html – "Supplier Centre" do fornecedor (/portal, em inglês), no mesmo padrão da conta do comprador:
   menu lateral, painel com números, enquiries (RFQs) com espaço de cotação e chat, mensagens, desempenho na vitrine
   (impressões, visualizações, funil, origem), produtos com qualidade do anúncio, catálogos, empresa e segurança.
@@ -17,6 +17,10 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
 - docs/supplier-analytics.sql – rastreamento do marketplace por fornecedor (`marketplace_events.supplier_id` por trigger,
   `product_ids` para impressões, origem/UTM/aparelho) e funções `supplier_dashboard(p_supplier,p_days)` e `supplier_inbox()`.
   Base para o impulsionamento pago no futuro (o portal já mostra o cartão "Boost your products – coming soon")
+- api/m.js + docs/marketplace-tracking.sql – os eventos do marketplace (marketplace.html e comprador.html) vão para a
+  função da Vercel `api/m.js` (igual ao `api/v.js` das visitas), que acrescenta IP, país, estado e cidade pelos cabeçalhos
+  `x-vercel-ip-*`; o navegador nunca escolhe o IP. `marketplace-tracking.sql` cria as colunas ip/country/region/city e apaga
+  o IP após 90 dias (pg_cron). Aparece na aba Marketplace do /admin (KPI de IPs únicos, quebras País/Cidade, IP e Local na lista)
 - assets/js/visit.js – rastreia a landing e o /register na tabela `site_visits` (docs/site-visits.sql + docs/site-tracking.sql):
   eventos view, click, register_step, lead, signup (label = IB-XXXX), engaged (tempo/rolagem); `visitor` fica no localStorage.
   Envia para api/v.js (função da Vercel), que acrescenta IP, país, estado e cidade (cabeçalhos x-vercel-ip-*); IP apagado
