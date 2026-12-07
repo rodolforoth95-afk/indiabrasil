@@ -291,6 +291,39 @@ footer p{margin:.4rem 0 0}
 </style>
 </head>
 <body>
+<!-- Tela de acesso (trava simples do lado do cliente, "por hora" – ver nota: a senha fica no código) -->
+<div id="siteGate" style="position:fixed;inset:0;z-index:99999;background:var(--navy,#0F1A3D);display:flex;align-items:center;justify-content:center;padding:20px;font-family:'IBM Plex Sans',system-ui,sans-serif">
+  <form id="gateForm" style="width:100%;max-width:360px;background:#fff;border-radius:16px;padding:28px 24px;box-shadow:0 20px 60px rgba(0,0,0,.35)">
+    <img src="/assets/logo/india-brazil-icon.svg" alt="India Brasil" style="height:44px;display:block;margin:0 auto 14px">
+    <h1 style="font-size:1.15rem;margin:0 0 4px;text-align:center;color:#0F1A3D">Acesso restrito</h1>
+    <p style="font-size:.85rem;color:#5A6178;text-align:center;margin:0 0 18px">Área privada · uso interno por enquanto</p>
+    <label style="display:block;font-size:.8rem;font-weight:600;color:#0F1A3D;margin-bottom:4px">Usuário</label>
+    <input id="gateUser" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #DCE0E8;border-radius:10px;font-size:1rem;margin-bottom:12px">
+    <label style="display:block;font-size:.8rem;font-weight:600;color:#0F1A3D;margin-bottom:4px">Senha</label>
+    <input id="gatePass" type="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #DCE0E8;border-radius:10px;font-size:1rem;margin-bottom:8px">
+    <p id="gateErr" style="display:none;color:#C62828;font-size:.82rem;margin:0 0 10px">Usuário ou senha incorretos.</p>
+    <button type="submit" style="width:100%;padding:12px;border:0;border-radius:10px;background:#FF9100;color:#fff;font-size:1rem;font-weight:700;cursor:pointer;margin-top:6px">Entrar</button>
+  </form>
+</div>
+<script>
+(function(){
+  var GATE_KEY="ib-site-gate", TOKEN="indiabrasil-2026";
+  var USER="admin", PASS="indiabrasiladmin";
+  var gate=document.getElementById("siteGate");
+  function open(){ gate.remove(); document.documentElement.style.overflow=""; }
+  try{ if(localStorage.getItem(GATE_KEY)===TOKEN){ open(); return; } }catch(e){}
+  document.documentElement.style.overflow="hidden";
+  var form=document.getElementById("gateForm"), err=document.getElementById("gateErr");
+  form.addEventListener("submit",function(ev){
+    ev.preventDefault();
+    var u=document.getElementById("gateUser").value.trim().toLowerCase();
+    var p=document.getElementById("gatePass").value;
+    if(u===USER && p===PASS){ try{ localStorage.setItem(GATE_KEY,TOKEN); }catch(e){} open(); }
+    else{ err.style.display="block"; document.getElementById("gatePass").value=""; }
+  });
+  document.getElementById("gateUser").focus();
+})();
+</script>
 <div class="strip"><div class="wrap"><span><b>✓</b>Orçamento e amostra sem custo</span><span><b>✓</b>Fornecedores verificados</span><span><b>✓</b>Atendimento em português</span><span><b>✓</b>Sem intermediação de pagamento</span><a href="/register">Sou fornecedor indiano →</a></div></div>
 <header>
   <div class="wrap bar">
