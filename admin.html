@@ -597,7 +597,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     ]);
     md.textContent="";
     var ev=res[0];
-    if(ev.error){md.appendChild(h("div",{class:"card empty"},/marketplace_events|relation|schema cache/.test(ev.error.message||"")?"O rastreamento do marketplace ainda não está ligado no banco. Rode docs/marketplace-setup.sql e docs/supplier-analytics.sql no Supabase (SQL Editor → Run).":"Erro: "+ev.error.message));return;}
+    if(ev.error){md.appendChild(h("div",{class:"card empty"},/marketplace_events|relation|schema cache/.test(ev.error.message||"")?"O rastreamento do marketplace ainda não está ligado no banco. Rode docs/marketplace-setup.sql, docs/supplier-analytics.sql e docs/marketplace-tracking.sql no Supabase (SQL Editor → Run).":"Erro: "+ev.error.message));return;}
     var rows=ev.data||[];
     var rfqs=res[1].error?[]:(res[1].data||[]);
     var msgs=res[2].error?null:(res[2].data||[]);
