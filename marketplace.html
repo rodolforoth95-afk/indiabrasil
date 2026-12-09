@@ -26,6 +26,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="/assets/js/generic-images.js"></script>
+<script src="/assets/js/taxonomy.js"></script>
 <style>
 :root{
   --navy:#0F1A3D; --navy-2:#1A2A5E; --navy-3:#23407A; --green:#0B7A55; --green-2:#00C853; --orange:#FF9100; --orange-d:#E07B00;
@@ -465,16 +466,39 @@ footer p{margin:.4rem 0 0}
     }
     return supCache;
   }
-  // Categorias com contagem e uma foto de capa (uma busca só, mesmo com várias partes pedindo ao mesmo tempo)
+  // Categorias com contagem e uma foto de capa (uma busca só, mesmo com várias partes pedindo ao mesmo tempo).
+  // A estrutura (categoria-mãe → subcategoria padronizada) vem de assets/js/taxonomy.js; em Medicamentos a
+  // subcategoria é a forma do produto (generic_image). list = categorias do catálogo; tree = estrutura nova.
   function categories(){return cats||(cats=loadCategories());}
   async function loadCategories(){
-    var rows=await fetchAll(function(){return sb.from("products").select("category,image_path").eq("published",true).order("id");});
-    var m={};rows.forEach(function(x){if(!x.category)return;m[x.category]=m[x.category]||{n:0,img:x.image_path};m[x.category].n++;});
+    var rows;
+    try{rows=await fetchAll(function(){return sb.from("products").select("category,image_path,generic_image").eq("published",true).order("id");});}
+    catch(e){rows=await fetchAll(function(){return sb.from("products").select("category,image_path").eq("published",true).order("id");});}
+    var m={},tree={};
+    rows.forEach(function(x){
+      if(!x.category)return;
+      m[x.category]=m[x.category]||{n:0,img:x.image_path};m[x.category].n++;if(!m[x.category].img&&x.image_path)m[x.category].img=x.image_path;
+      var pa=TAXONOMY.parentOf(x.category),su=TAXONOMY.subOf(x);
+      var g=tree[pa.k]=tree[pa.k]||{k:pa.k,label:pa.label,icon:pa.icon,n:0,img:null,cats:[],subs:{}};
+      g.n++;if(!g.img&&x.image_path)g.img=x.image_path;if(g.cats.indexOf(x.category)<0)g.cats.push(x.category);
+      var sb_=g.subs[su.k]=g.subs[su.k]||{k:su.k,label:su.label,form:su.form||null,n:0,img:null,cats:[]};
+      sb_.n++;if(!sb_.img&&x.image_path)sb_.img=x.image_path;if(sb_.cats.indexOf(x.category)<0)sb_.cats.push(x.category);
+    });
     var list=Object.keys(m).sort(function(a,b){return m[b].n-m[a].n||a.localeCompare(b);}).map(function(k){return {name:k,n:m[k].n,img:m[k].img};});
+    TREE=Object.keys(tree).map(function(k){var g=tree[k];g.subs=Object.keys(g.subs).map(function(s){return g.subs[s];}).sort(function(a,b){return b.n-a.n||a.label.localeCompare(b.label);});return g;})
+      .sort(function(a,b){return (a.k==="outros")-(b.k==="outros")||b.n-a.n;});
     var bar=$("catBar"),last=bar.querySelector(".rfq");
-    var pm={};list.forEach(function(c){var p=catParent(c.name);if(!pm[p.k])pm[p.k]={k:p.k,label:p.label,n:0};pm[p.k].n+=c.n;});
-    Object.keys(pm).map(function(k){return pm[k];}).sort(function(a,b){return b.n-a.n;}).forEach(function(g){bar.insertBefore(h("a",{href:BASE+"/busca?grp="+g.k},g.label),last);});
+    TREE.forEach(function(g){bar.insertBefore(h("a",{href:BASE+"/busca?grp="+g.k},g.label),last);});
     return list;
+  }
+  var TREE=[];
+  function groupByKey(k){for(var i=0;i<TREE.length;i++)if(TREE[i].k===k)return TREE[i];return null;}
+  function subByKey(g,k){if(!g)return null;for(var i=0;i<g.subs.length;i++)if(g.subs[i].k===k)return g.subs[i];return null;}
+  // Imagem de capa de uma categoria: foto de um produto dela ou, sem foto, a imagem genérica do tipo
+  function coverEl(g){
+    if(g.img)return h("img",{src:IMG+g.img,alt:"",loading:"lazy"});
+    var t=window.GENERIC&&GENERIC.byKey[g.icon||"generico"];
+    return t?h("img",{src:GENERIC.src(t),alt:"",loading:"lazy",class:"gen"}):placeholderEl(g.label,"generic");
   }
 
   // --- Imagem do produto ---
@@ -499,38 +523,12 @@ footer p{margin:.4rem 0 0}
     if(/pele|cabelo|banho|corpo|olhos|l[áa]bio|m[ãa]os|p[ée]s|unha|maquiagem|cosm[ée]t|beleza|higiene|aromaterap|[óo]leo|masculin|beb[êe]|spa|hotelaria|depila|rosto|fitness|bem-estar|perfum|sab[ãa]o|sabonete|creme/.test(c))return "beauty";
     return "generic";
   }
-  // Categorias-mãe: agrupam as categorias específicas dos catálogos (ex.: vários chás → "Chás e infusões").
-  // Regras em ASCII porque \b do JavaScript não funciona com acentos — por isso normalizamos antes de comparar.
-  var PARENTS=[
-    {k:"farma",label:"Farmacêuticos e saúde",re:/colirio|oftalm|nasa|otolog|ouvido|medicament|farmac|suplement|vitamin|pomada|antibiot|\bsoro\b|capsula|comprimid|anti-?septic|saude|dermocosm|\bgotas\b|descongest|spray/},
-    {k:"chas",label:"Chás e infusões",re:/\bchas?\b|\bchai\b|infus|tisan|\bervas?\b|\btea(s)?\b|oolong|matcha/},
-    {k:"alimentos",label:"Alimentos e bebidas",re:/aliment|tempero|especiaria|\bcafe|snack|bebida|acucar|\bmel\b|farinha|\bgraos?\b|cereal|\bdoce|condiment/},
-    {k:"textil",label:"Têxtil e vestuário",re:/text|tecid|roupa|vestu|\bfio|algod|malha|linho|jeans|confec|\bla\b/},
-    {k:"quimicos",label:"Químicos e matérias-primas",re:/quimic|solvente|resina|pigment|materia-?prima|corante|aditivo/},
-    {k:"maquinas",label:"Máquinas e equipamentos",re:/maquin|equipament|industri|ferrament/},
-    {k:"eletronicos",label:"Eletrônicos",re:/eletron|circuit|eletric|componente/},
-    {k:"couro",label:"Couro e calçados",re:/couro|calcad|sapato|\bbota|bolsa/},
-    {k:"casa",label:"Casa e decoração",re:/decora|utensilio|movel|cozinha|\bcasa\b/},
-    {k:"cosmeticos",label:"Cosméticos e cuidados pessoais",re:/pele|cabelo|banho|corpo|maquiagem|olhos|labio|\bmaos\b|\bpes\b|unha|higiene|aromaterap|oleo|masculin|bebe|\bspa\b|hotelaria|depila|rosto|perfum|saboa?o|sabonete|creme|beleza|cosmet|fitness|bem-estar/},
-  ];
-  function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");}
-  function catParent(cat){var c=norm(cat);for(var i=0;i<PARENTS.length;i++)if(PARENTS[i].re.test(c))return PARENTS[i];return {k:"outros",label:"Outros produtos"};}
-  function parentByKey(k){for(var i=0;i<PARENTS.length;i++)if(PARENTS[i].k===k)return PARENTS[i];return {k:"outros",label:"Outros produtos"};}
-  // Nome limpo para exibir: tira prefixos "A. ", usa a parte em português dos parênteses e capitaliza
-  function cleanCat(name){
-    var s=(name||"").trim().replace(/^[A-Za-z0-9]{1,2}[.)]\s+/,"");
-    var m=s.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-    if(m)s=/[áàâãéêíóôõúüç]/i.test(m[2])?m[2].trim():m[1].trim();
-    s=s.replace(/\s+/g," ").trim();
-    return s?s.charAt(0).toUpperCase()+s.slice(1):(name||"");
-  }
-  // Agrupa a lista de categorias (categories()) em categorias-mãe, com contagem, capa e subcategorias
-  async function parentGroups(){
-    var c=await categories(),m={};
-    c.forEach(function(x){var p=catParent(x.name);if(!m[p.k])m[p.k]={k:p.k,label:p.label,n:0,img:null,subs:[]};var g=m[p.k];g.n+=x.n;g.subs.push(x);if(!g.img&&x.img)g.img=x.img;});
-    var list=Object.keys(m).map(function(k){m[k].subs.sort(function(a,b){return b.n-a.n;});return m[k];});
-    return list.sort(function(a,b){return b.n-a.n;});
-  }
+  // Categorias-mãe e subcategorias: assets/js/taxonomy.js (lista fixa, igual para todos os fornecedores)
+  function norm(s){return TAXONOMY.norm(s);}
+  function catParent(cat){return TAXONOMY.parentOf(cat);}
+  function parentByKey(k){return TAXONOMY.parentByKey(k);}
+  function cleanCat(name){return TAXONOMY.cleanCat(name);}
+  async function parentGroups(){await categories();return TREE;}
 
   var CATICON={
     beauty:'<path d="M19 15h10M21 15v-3a3 3 0 0 1 6 0v3M20 15l-1.4 22a3 3 0 0 0 3 3h4.8a3 3 0 0 0 3-3L28 15"/>',
@@ -649,7 +647,7 @@ footer p{margin:.4rem 0 0}
 
     if(pg.length){
       v.appendChild(h("div",{class:"sec"},[h("h2",null,"Compre por categoria"),h("a",{href:BASE+"/busca"},"Ver todos os produtos →")]));
-      v.appendChild(h("div",{class:"cats"},pg.map(function(g){return h("a",{class:"cat",href:BASE+"/busca?grp="+g.k},[g.img?h("img",{src:IMG+g.img,alt:"",loading:"lazy"}):placeholderEl(g.label,catGroup(g.subs[0]&&g.subs[0].name)),h("span",null,[g.label,h("small",null,g.n+" produto"+(g.n>1?"s":""))])]);})));
+      v.appendChild(h("div",{class:"cats"},pg.map(function(g){return h("a",{class:"cat",href:BASE+"/busca?grp="+g.k},[coverEl(g),h("span",null,[g.label,h("small",null,g.n+" produto"+(g.n>1?"s":""))])]);})));
     }
 
     v.appendChild(h("div",{class:"sec"},h("h2",null,"Como funciona")));
@@ -678,7 +676,7 @@ footer p{margin:.4rem 0 0}
         return h("a",{class:"sup",href:BASE+"/fornecedor/"+id},[
           h("div",{class:"mos"},ps.slice(0,3).map(function(p){var mi=imgFor(p);return mi.src?h("img",{src:mi.src,alt:"",loading:"lazy",class:mi.generic?"gen":null}):placeholderEl(mi.cat,mi.group);})),
           h("div",null,[h("h3",null,supLabel(s.reference)),h("p",null,[s.verified?h("span",{class:"ver"},"✓ Verificado · "):null,(s.state?s.state+", ":"")+"Índia",years(s)?" · "+years(s)+" de mercado":""]),
-            h("p",null,ps.length+" produtos · "+uniq(ps.map(function(p){return p.category;})).slice(0,2).join(", "))])
+            h("p",null,ps.length+" produtos · "+uniq(ps.map(function(p){return catParent(p.category).label;})).slice(0,2).join(", "))])
         ]);})));
     }
 
@@ -690,15 +688,19 @@ footer p{margin:.4rem 0 0}
 
   // --- Busca com filtros ---
   async function search(v,params){
-    var q=clean(params.get("q")||""),cat=params.get("cat")||"",grp=params.get("grp")||"",verif=params.get("ver")==="1",price=params.get("preco")==="1",own=params.get("marca")==="1",sample=params.get("amostra")==="1",sort=params.get("ordem")||"rel";
-    if(cat)grp="";
+    var q=clean(params.get("q")||""),cat=params.get("cat")||"",grp=params.get("grp")||"",subk=params.get("sub")||"",verif=params.get("ver")==="1",price=params.get("preco")==="1",own=params.get("marca")==="1",sample=params.get("amostra")==="1",sort=params.get("ordem")||"rel";
+    if(cat){grp="";subk="";}
     $("q").value=q;
-    var heading=q?"Resultados para “"+q+"”":cat?cleanCat(cat):grp?parentByKey(grp).label:"Todos os produtos";
-    var title=q?"“"+q+"” – fornecedores indianos":(cat||grp)?(cat||parentByKey(grp).label)+" – fabricantes indianos":"Todos os produtos";
-    seo(title+" | India Brasil","Produtos de fabricantes indianos verificados. Peça orçamento e amostra sem custo.",BASE+"/busca"+(cat?"?cat="+encodeURIComponent(cat):grp?"?grp="+grp:""));
+    await categories();
+    // Categoria-mãe (grp) → categorias do catálogo que ela reúne; subcategoria (sub) → as dela ou, em
+    // Medicamentos, a forma do produto (filtrada depois, no navegador, pelo tipo da imagem genérica)
+    var G=grp?groupByKey(grp):null,S=subByKey(G,subk);if(!S)subk="";
+    var gs=S?S.cats:G?G.cats:(grp?[]:null);
+    var label=cat?cleanCat(cat):S?S.label:grp?parentByKey(grp).label:"";
+    var heading=q?"Resultados para “"+q+"”":label||"Todos os produtos";
+    var title=q?"“"+q+"” – fornecedores indianos":label?label+" – fabricantes indianos":"Todos os produtos";
+    seo(title+" | India Brasil","Produtos de fabricantes indianos verificados. Peça orçamento e amostra sem custo.",BASE+"/busca"+(cat?"?cat="+encodeURIComponent(cat):grp?"?grp="+grp+(subk?"&sub="+subk:""):""));
     if(q)track("search",{query:q.slice(0,200)});
-    // Grupo (categoria-mãe) → lista das categorias que ele reúne
-    var gs=grp?(await categories()).filter(function(c){return catParent(c.name).k===grp;}).map(function(c){return c.name;}):null;
     var words=q.split(/\s+/).filter(Boolean);
     // Monta uma consulta NOVA a cada página (ela é consumida ao executar). `.order("id")` dá ordem estável para paginar.
     function build(){
@@ -706,7 +708,7 @@ footer p{margin:.4rem 0 0}
       // Cada palavra precisa aparecer em algum campo (nome, categoria, descrição ou código)
       words.forEach(function(w){x=x.or(["name","name_pt","category","description","search_terms","code"].map(function(c){return c+".ilike.*"+w+"*";}).join(","));});
       if(cat)x=x.eq("category",cat);
-      else if(grp)x=gs.length?x.in("category",gs):x.eq("category","__none__");
+      else if(gs)x=gs.length?x.in("category",gs):x.eq("category","__none__");
       if(price)x=x.not("price_min","is",null);
       x=sort==="novo"?x.order("created_at",{ascending:false}):sort==="preco"?x.order("price_min",{ascending:true,nullsFirst:false}):x.order("name");
       return x.order("id");
@@ -714,6 +716,7 @@ footer p{margin:.4rem 0 0}
     var all=await fetchAll(build);
     var sups=await suppliers(uniq(all.map(function(p){return p.supplier_id;})));
     var list=all.filter(function(p){
+      if(S&&S.form&&TAXONOMY.subOf(p).k!==S.k)return false;   // forma (Medicamentos)
       var t=tags(p).join(" ");
       return (!verif||(sups[p.supplier_id]&&sups[p.supplier_id].verified))&&(!own||/marca própria/i.test(t))&&(!sample||/amostra/i.test(t));
     });
@@ -721,12 +724,12 @@ footer p{margin:.4rem 0 0}
     var c=await categories(),pg=await parentGroups(),activeK=cat?catParent(cat).k:grp;
     function link(over){var p=new URLSearchParams(params);Object.keys(over).forEach(function(k){if(over[k])p.set(k,over[k]);else p.delete(k);});var s=p.toString();return BASE+"/busca"+(s?"?"+s:"");}
     var checkbox=function(key,label){var i=h("input",{type:"checkbox"});i.checked=params.get(key)==="1";i.addEventListener("change",function(){var o={};o[key]=i.checked?"1":"";nav(link(o));});return h("label",null,[i,label]);};
-    var catList=[h("a",{class:"opt",href:link({cat:"",grp:""}),"aria-current":(!cat&&!grp)?"true":null},["Todas",h("span",null,String(c.reduce(function(n,x){return n+x.n;},0)))])];
+    var catList=[h("a",{class:"opt",href:link({cat:"",grp:"",sub:""}),"aria-current":(!cat&&!grp)?"true":null},["Todas",h("span",null,String(c.reduce(function(n,x){return n+x.n;},0)))])];
     pg.forEach(function(g){
-      var head=h("a",{class:"opt",href:link({grp:g.k,cat:""}),"aria-current":(grp===g.k&&!cat)?"true":null},[g.label,h("span",null,String(g.n))]);
+      var head=h("a",{class:"opt",href:link({grp:g.k,sub:"",cat:""}),"aria-current":(grp===g.k&&!subk&&!cat)?"true":null},[g.label,h("span",null,String(g.n))]);
       if(g.k!==activeK||g.subs.length<2){catList.push(head);return;}
-      // Mãe selecionada: abre as subcategorias para refinar (ex.: tipos de chá)
-      catList.push(h("div",{class:"catgrp"},[head,h("div",{class:"subcats"},g.subs.map(function(s){return h("a",{class:"opt sub",href:link({cat:s.name,grp:""}),"aria-current":cat===s.name?"true":null},[cleanCat(s.name),h("span",null,String(s.n))]);}))]));
+      // Mãe selecionada: abre as subcategorias padronizadas para refinar (ex.: Comprimidos, Injetáveis…)
+      catList.push(h("div",{class:"catgrp"},[head,h("div",{class:"subcats"},g.subs.map(function(s){return h("a",{class:"opt sub",href:link({grp:g.k,sub:s.k,cat:""}),"aria-current":subk===s.k?"true":null},[s.label,h("span",null,String(s.n))]);}))]));
     });
     var aside=h("aside",{class:"filters"},[
       h("h3",null,"Categorias"),catList,
@@ -799,7 +802,7 @@ footer p{margin:.4rem 0 0}
     });
     var addBtn=h("button",{class:"btn btn-ghost",type:"button","aria-pressed":inList(p.id)?"true":"false",style:"width:100%",onclick:function(){toggleList(p,addBtn,true);}},inList(p.id)?"✓ Na lista de cotação":"+ Lista de cotação");
 
-    v.appendChild(h("div",{class:"crumbs"},[h("a",{href:BASE},"Marketplace")," › ",p.category?h("a",{href:BASE+"/busca?grp="+catParent(p.category).k},parentByKey(catParent(p.category).k).label):"Produtos",p.category?[" › ",h("a",{href:BASE+"/busca?cat="+encodeURIComponent(p.category)},cleanCat(p.category))]:null," › ",p.name]));
+    v.appendChild(h("div",{class:"crumbs"},[h("a",{href:BASE},"Marketplace")," › ",p.category?h("a",{href:BASE+"/busca?grp="+catParent(p.category).k},catParent(p.category).label):"Produtos",p.category?[" › ",h("a",{href:BASE+"/busca?grp="+catParent(p.category).k+"&sub="+TAXONOMY.subOf(p).k},TAXONOMY.subOf(p).label)]:null," › ",pname(p)]));
     var img=im.src?h("img",{src:im.src,alt:p.name}):im.placeholder?placeholderEl(im.cat,im.group):null;
     v.appendChild(h("div",{class:"pd"},[
       h("div",{class:"gallery"},[h("div",{class:"main"+(im.src&&!im.generic?"":" nozoom"),onclick:function(){if(im.src&&!im.generic)zoom(im.src);}},img),
