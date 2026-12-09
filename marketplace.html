@@ -382,6 +382,19 @@ footer p{margin:.4rem 0 0}
   function years(s){return s&&s.year_established?(new Date().getFullYear()-s.year_established)+" anos":null;}
   function clean(q){return q.replace(/[,()*%\\]/g," ").replace(/\s+/g," ").trim();}
   function uniq(a){return a.filter(function(v,i){return a.indexOf(v)===i;});}
+  // Busca todas as linhas, paginando de 1000 em 1000 (a API do Supabase devolve no máximo 1000 por consulta).
+  // `build` deve criar uma consulta NOVA a cada chamada (ela é consumida ao executar).
+  async function fetchAll(build){
+    var out=[],from=0,STEP=1000;
+    for(;;){
+      var r=await build().range(from,from+STEP-1);
+      if(r.error)throw r.error;
+      out=out.concat(r.data||[]);
+      if(!r.data||r.data.length<STEP)break;
+      from+=STEP;
+    }
+    return out;
+  }
   function fail(e){console.error(e);var v=$("view");v.textContent="";v.appendChild(h("div",{class:"empty"},"Não foi possível carregar agora. Tente de novo em instantes."));}
 
   // --- Medição do funil (anônima, sem dados pessoais) ---
@@ -452,9 +465,8 @@ footer p{margin:.4rem 0 0}
   // Categorias com contagem e uma foto de capa (uma busca só, mesmo com várias partes pedindo ao mesmo tempo)
   function categories(){return cats||(cats=loadCategories());}
   async function loadCategories(){
-    var r=await sb.from("products").select("category,image_path").eq("published",true);
-    if(r.error)throw r.error;
-    var m={};r.data.forEach(function(x){if(!x.category)return;m[x.category]=m[x.category]||{n:0,img:x.image_path};m[x.category].n++;});
+    var rows=await fetchAll(function(){return sb.from("products").select("category,image_path").eq("published",true).order("id");});
+    var m={};rows.forEach(function(x){if(!x.category)return;m[x.category]=m[x.category]||{n:0,img:x.image_path};m[x.category].n++;});
     var list=Object.keys(m).sort(function(a,b){return m[b].n-m[a].n||a.localeCompare(b);}).map(function(k){return {name:k,n:m[k].n,img:m[k].img};});
     var bar=$("catBar"),last=bar.querySelector(".rfq");
     var pm={};list.forEach(function(c){var p=catParent(c.name);if(!pm[p.k])pm[p.k]={k:p.k,label:p.label,n:0};pm[p.k].n+=c.n;});
@@ -468,8 +480,10 @@ footer p{margin:.4rem 0 0}
   var SUPIMG=null;
   async function illuData(){
     if(SUPIMG)return;SUPIMG={};
-    var r=await sb.from("products").select("supplier_id,image_path").eq("published",true);
-    if(!r.error)r.data.forEach(function(x){if(x.image_path){(SUPIMG[x.supplier_id]=SUPIMG[x.supplier_id]||[]).push(x.image_path);}});
+    try{
+      var rows=await fetchAll(function(){return sb.from("products").select("supplier_id,image_path").eq("published",true).order("id");});
+      rows.forEach(function(x){if(x.image_path){(SUPIMG[x.supplier_id]=SUPIMG[x.supplier_id]||[]).push(x.image_path);}});
+    }catch(e){}
   }
   function hashId(s){s=String(s||"");var n=0;for(var i=0;i<s.length;i++)n=(n*31+s.charCodeAt(i))>>>0;return n;}
   function catGroup(cat){
@@ -680,17 +694,23 @@ footer p{margin:.4rem 0 0}
     var title=q?"“"+q+"” – fornecedores indianos":(cat||grp)?(cat||parentByKey(grp).label)+" – fabricantes indianos":"Todos os produtos";
     seo(title+" | India Brasil","Produtos de fabricantes indianos verificados. Peça orçamento e amostra sem custo.",BASE+"/busca"+(cat?"?cat="+encodeURIComponent(cat):grp?"?grp="+grp:""));
     if(q)track("search",{query:q.slice(0,200)});
-    var x=sb.from("products").select(COLS).eq("published",true);
-    // Cada palavra precisa aparecer em algum campo (nome, categoria, descrição ou código)
-    q.split(/\s+/).filter(Boolean).forEach(function(w){x=x.or(["name","name_pt","category","description","search_terms","code"].map(function(c){return c+".ilike.*"+w+"*";}).join(","));});
-    if(cat)x=x.eq("category",cat);
-    else if(grp){var gs=(await categories()).filter(function(c){return catParent(c.name).k===grp;}).map(function(c){return c.name;});x=gs.length?x.in("category",gs):x.eq("category","__none__");}
-    if(price)x=x.not("price_min","is",null);
-    x=sort==="novo"?x.order("created_at",{ascending:false}):sort==="preco"?x.order("price_min",{ascending:true,nullsFirst:false}):x.order("name");
-    var r=await x.limit(200);
-    if(r.error)throw r.error;
-    var sups=await suppliers(uniq(r.data.map(function(p){return p.supplier_id;})));
-    var list=r.data.filter(function(p){
+    // Grupo (categoria-mãe) → lista das categorias que ele reúne
+    var gs=grp?(await categories()).filter(function(c){return catParent(c.name).k===grp;}).map(function(c){return c.name;}):null;
+    var words=q.split(/\s+/).filter(Boolean);
+    // Monta uma consulta NOVA a cada página (ela é consumida ao executar). `.order("id")` dá ordem estável para paginar.
+    function build(){
+      var x=sb.from("products").select(COLS).eq("published",true);
+      // Cada palavra precisa aparecer em algum campo (nome, categoria, descrição ou código)
+      words.forEach(function(w){x=x.or(["name","name_pt","category","description","search_terms","code"].map(function(c){return c+".ilike.*"+w+"*";}).join(","));});
+      if(cat)x=x.eq("category",cat);
+      else if(grp)x=gs.length?x.in("category",gs):x.eq("category","__none__");
+      if(price)x=x.not("price_min","is",null);
+      x=sort==="novo"?x.order("created_at",{ascending:false}):sort==="preco"?x.order("price_min",{ascending:true,nullsFirst:false}):x.order("name");
+      return x.order("id");
+    }
+    var all=await fetchAll(build);
+    var sups=await suppliers(uniq(all.map(function(p){return p.supplier_id;})));
+    var list=all.filter(function(p){
       var t=tags(p).join(" ");
       return (!verif||(sups[p.supplier_id]&&sups[p.supplier_id].verified))&&(!own||/marca própria/i.test(t))&&(!sample||/amostra/i.test(t));
     });
