@@ -361,7 +361,9 @@ def cmd_images(ref):
         if not os.path.exists(page):
             continue
         crop = prod.get("image_crop") or summary.get("image_crop")
-        name = "%s-p%03d%s.jpg" % (pdf[:-4][:40], int(m.group(1)), "-c" if crop else "")
+        # o recorte entra no nome: produtos diferentes na mesma página ganham fotos separadas
+        tag = "-c" + "_".join("%d" % round(float(v) * 1000) for v in crop) if crop else ""
+        name = "%s-p%03d%s.jpg" % (pdf[:-4][:40], int(m.group(1)), tag)
         local = os.path.join(out, re.sub(r"[^\w.\-]+", "_", name))
         if crop:
             dims = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", page], capture_output=True, text=True).stdout
