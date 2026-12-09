@@ -602,13 +602,14 @@ footer p{margin:.4rem 0 0}
     var all=await sb.from("products").select(COLS).eq("published",true).order("created_at",{ascending:false}).limit(400);
     if(all.error)throw all.error;
     var prods=all.data,c=await categories(),pg=await parentGroups();
-    // Totais reais do banco (não dependem dos 400 produtos carregados só para exibição)
+    // Totais reais do banco (os 400 produtos carregados são só para exibição; a API corta em 1000 linhas,
+    // então não dá para contar fornecedores a partir dos produtos — contamos a vitrine direto).
     var cnt=await sb.from("products").select("id",{count:"exact",head:true}).eq("published",true);
     var totalProds=(cnt&&cnt.count!=null)?cnt.count:prods.length;
-    var supRows=await sb.from("products").select("supplier_id").eq("published",true);
-    var supIds=uniq((supRows.data||[]).map(function(p){return p.supplier_id;}).filter(Boolean));
-    var sups=await suppliers(supIds);
-    var nSup=supIds.filter(function(k){return sups[k];}).length,nVer=supIds.filter(function(k){return sups[k]&&sups[k].verified;}).length;
+    var supCnt=await sb.from("marketplace_suppliers").select("verified");
+    var supList=(supCnt&&supCnt.data)||[];
+    var nSup=supList.length,nVer=supList.filter(function(x){return x.verified;}).length;
+    var sups=await suppliers(uniq(prods.map(function(p){return p.supplier_id;})));
 
     var form=h("form",{class:"search",role:"search"},[h("input",{type:"search",placeholder:"O que você quer importar da Índia?","aria-label":"Buscar produtos"}),h("button",{type:"submit"},"Buscar")]);
     form.addEventListener("submit",function(e){e.preventDefault();go(form.querySelector("input").value);});
