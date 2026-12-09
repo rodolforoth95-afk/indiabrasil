@@ -1,23 +1,23 @@
 // Imagens genéricas por tipo de produto (para produtos sem foto própria).
-// Cada tipo tem uma ilustração assets/generic/<k>.svg; alguns também têm foto de banco de imagens
-// em domínio público (CC0), assets/generic/<k>.jpg, que é usada no lugar da ilustração.
+// Cada tipo tem uma ilustração assets/generic/<k>.svg; os mais usados também têm foto de banco de imagens
+// gratuito (CC0 ou licença Pexels), assets/generic/<k>.jpg, usada no lugar da ilustração (fontes: docs/generic-images.md).
 // A lista pode crescer: acrescente {k, label, group, photo?, re} e o arquivo <k>.svg (e/ou <k>.jpg).
 // A ordem importa: o primeiro tipo cuja regra bate com o produto é o escolhido (formas farmacêuticas primeiro).
 // As regras usam texto sem acento e minúsculo (ver norm abaixo).
 (function () {
   var T = [
     // Farmacêuticos – pela forma (vem antes de tudo para "sulfato de zinco – comprimidos" virar comprimido)
-    {k: "injetavel", label: "Injetável (frasco-ampola)", group: "Farmacêuticos", re: /injet|ampola|po para injecao|\bvials?\b|injection|parenteral/},
-    {k: "colirio", label: "Colírio", group: "Farmacêuticos", re: /colirio|oftalm|eye ?drops?/},
-    {k: "spray_nasal", label: "Spray / gotas nasais", group: "Farmacêuticos", re: /\bnasa(l|is)\b|\bnariz\b|spray/},
+    {k: "injetavel", label: "Injetável (frasco-ampola)", group: "Farmacêuticos", photo: true, re: /injet|ampola|po para injecao|\bvials?\b|injection|parenteral/},
+    {k: "colirio", label: "Colírio", group: "Farmacêuticos", photo: true, re: /colirio|oftalm|eye ?drops?/},
+    {k: "spray_nasal", label: "Spray / gotas nasais", group: "Farmacêuticos", photo: true, re: /\bnasa(l|is)\b|\bnariz\b|spray/},
     {k: "conta_gotas", label: "Frasco conta-gotas", group: "Farmacêuticos", photo: true, re: /gotas|\bdrops?\b|otolog|ouvido|tintura/},
     {k: "xarope", label: "Xarope / suspensão", group: "Farmacêuticos", photo: true, re: /xarope|suspens|syrup|elixir|solucao oral|tonico/},
-    {k: "pomada", label: "Pomada / creme tópico", group: "Farmacêuticos", re: /pomada|ointment|uso topico|bisnaga|\bgel\b|locao|lotion/},
+    {k: "pomada", label: "Pomada / creme tópico", group: "Farmacêuticos", photo: true, re: /pomada|ointment|uso topico|bisnaga|\bgel\b|locao|lotion/},
     {k: "capsula", label: "Cápsulas", group: "Farmacêuticos", photo: true, re: /capsul|softgel/},
     {k: "comprimido", label: "Comprimidos", group: "Farmacêuticos", photo: true, re: /comprimid|tablet|dragea|\btabs?\b/},
     {k: "sache", label: "Sachê", group: "Farmacêuticos", re: /sache|sachet/},
-    {k: "fitoterapico", label: "Fitoterápico / ayurvédico", group: "Farmacêuticos", re: /ayurved|fitoter|herbal|ervas medicinais/},
-    {k: "suplemento_po", label: "Suplemento em pó", group: "Farmacêuticos", re: /suplement|proteina|whey|nutrac|\bsaude\b|vitamin|probiot|\bextrato\b/},
+    {k: "fitoterapico", label: "Fitoterápico / ayurvédico", group: "Farmacêuticos", photo: true, re: /ayurved|fitoter|herbal|ervas medicinais/},
+    {k: "suplemento_po", label: "Suplemento em pó", group: "Farmacêuticos", photo: true, re: /suplement|proteina|whey|nutrac|\bsaude\b|vitamin|probiot|\bextrato\b/},
     // Embalagens (antes dos chás: "Embalagens para chá" é caixa)
     {k: "embalagem_plastica", label: "Embalagem plástica", group: "Outros", re: /embalag\w* plastic|garrafa pet|sacola plastic|pote plastic/},
     {k: "caixa", label: "Caixa / embalagem", group: "Outros", re: /^(?!.*\brede\b).*(embalag|caixa|papelao|packaging)/},
@@ -37,16 +37,16 @@
     {k: "granulos_plasticos", label: "Grânulos plásticos / masterbatch", group: "Plásticos e construção", re: /masterbatch|granulos? plastic|pellets?\b|resina (pp|pe|pvc|abs)|compound/},
     {k: "corante", label: "Corantes e pigmentos", group: "Químicos", photo: true, re: /corante|pigment|\bdyes?\b|fluoresce|eosina|oleorresina|tinta/},
     {k: "reagente", label: "Reagente de laboratório", group: "Químicos", re: /reagente|laborat/},
-    {k: "cristais", label: "Sais / cristais", group: "Químicos", re: /sulfato|cloreto|fosfato|citrato|gluconato|acetato|carbonato|nitrato|cristal|dextrose|\bsais?\b/},
+    {k: "cristais", label: "Sais / cristais", group: "Químicos", photo: true, re: /sulfato|cloreto|fosfato|citrato|gluconato|acetato|carbonato|nitrato|cristal|dextrose|\bsais?\b/},
     {k: "liquido_quimico", label: "Químico líquido", group: "Químicos", re: /solvente|quimico liquido|acido (acetico|nitrico|sulfurico|cloridrico|fosforico)|glicerina|\balcool\b/},
-    {k: "po_quimico", label: "Pó químico", group: "Químicos", re: /quimic|oxido|hidroxido|alcali|acidulante|conservante|\bpo\b|powder|aditivo|materia-?prima/},
+    {k: "po_quimico", label: "Pó químico", group: "Químicos", photo: true, re: /quimic|oxido|hidroxido|alcali|acidulante|conservante|\bpo\b|powder|aditivo|materia-?prima/},
     // Cosméticos
     {k: "oleo_essencial", label: "Óleo essencial", group: "Cosméticos", re: /oleo essencial|aromaterap|essential oil/},
     {k: "sabonete", label: "Sabonete", group: "Cosméticos", re: /sabonete|sabao|\bsoap/},
     {k: "maquiagem", label: "Maquiagem", group: "Cosméticos", re: /maquiag|batom|labio|esmalte|unha|\bblush|rimel/},
     {k: "creme_pote", label: "Creme (pote)", group: "Cosméticos", re: /creme|hidratante|mascara facial|manteiga|\bpele\b|rosto|esfoliante/},
-    {k: "frasco_cosmetico", label: "Frasco cosmético", group: "Cosméticos", re: /shampoo|xampu|condicionador|cabelo|banho|corpo|perfum|cosmet|higiene|desodorant|spa\b|depila|\bmaos\b|\bpes\b|bebe|masculin/},
-    {k: "tela_plastica", label: "Telas plásticas", group: "Plásticos e construção", re: /\btelas?\b|\brede\b|\bnets?\b|sombrite|alambrado|mosquiteiro|protetor de mudas/},
+    {k: "frasco_cosmetico", label: "Frasco cosmético", group: "Cosméticos", photo: true, re: /shampoo|xampu|condicionador|cabelo|banho|corpo|perfum|cosmet|higiene|desodorant|spa\b|depila|\bmaos\b|\bpes\b|bebe|masculin/},
+    {k: "tela_plastica", label: "Telas plásticas", group: "Plásticos e construção", photo: true, re: /\btelas?\b|\brede\b|\bnets?\b|sombrite|alambrado|mosquiteiro|protetor de mudas/},
     // Têxtil e couro (antes das telas: "malha" de tecido)
     {k: "fio_cone", label: "Fios", group: "Têxtil e couro", re: /\bfios?\b(?! eletric)|yarn/},
     {k: "roupa", label: "Roupas", group: "Têxtil e couro", re: /roupa|vestu|camis|calca|vestido|confec|uniforme/},
@@ -54,8 +54,8 @@
     {k: "couro", label: "Couro", group: "Têxtil e couro", re: /couro(?! cabeludo)|leather/},
     {k: "calcado", label: "Calçados", group: "Têxtil e couro", re: /calcad|sapato|\bbotas?\b|sandalia|tenis/},
     // Plásticos e construção
-    {k: "conexao_pvc", label: "Conexões / válvulas", group: "Plásticos e construção", re: /^(?!.*tubos? e conex).*(conex|joelho|\bluvas?\b|curvas?\b|flange|valvula|registro|cola para tubo|adesivo .*pvc)/},
-    {k: "tubo_pvc", label: "Tubos", group: "Plásticos e construção", re: /\btubos?\b|\bcanos?\b|pipes?\b|tubula|tubete/},
+    {k: "conexao_pvc", label: "Conexões / válvulas", group: "Plásticos e construção", photo: true, re: /^(?!.*tubos? e conex).*(conex|joelho|\bluvas?\b|curvas?\b|flange|valvula|registro|cola para tubo|adesivo .*pvc)/},
+    {k: "tubo_pvc", label: "Tubos", group: "Plásticos e construção", photo: true, re: /\btubos?\b|\bcanos?\b|pipes?\b|tubula|tubete/},
     {k: "chapa_plastica", label: "Chapas plásticas", group: "Plásticos e construção", re: /chapas?\b|placas? (de )?(pvc|pp|pead|acrilic|plastic)|sheets?\b|cortina de tiras/},
     {k: "vaso", label: "Vasos e jardinagem", group: "Plásticos e construção", re: /\bvasos?\b|floreira|planter|jardinagem/},
     {k: "mangueira", label: "Mangueiras", group: "Plásticos e construção", re: /mangueira|\bhoses?\b/},
