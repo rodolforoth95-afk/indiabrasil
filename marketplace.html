@@ -601,8 +601,14 @@ footer p{margin:.4rem 0 0}
     track("view_home");
     var all=await sb.from("products").select(COLS).eq("published",true).order("created_at",{ascending:false}).limit(400);
     if(all.error)throw all.error;
-    var prods=all.data,c=await categories(),pg=await parentGroups(),sups=await suppliers(uniq(prods.map(function(p){return p.supplier_id;})));
-    var nSup=Object.keys(sups).filter(function(k){return sups[k];}).length,nVer=Object.keys(sups).filter(function(k){return sups[k]&&sups[k].verified;}).length;
+    var prods=all.data,c=await categories(),pg=await parentGroups();
+    // Totais reais do banco (não dependem dos 400 produtos carregados só para exibição)
+    var cnt=await sb.from("products").select("id",{count:"exact",head:true}).eq("published",true);
+    var totalProds=(cnt&&cnt.count!=null)?cnt.count:prods.length;
+    var supRows=await sb.from("products").select("supplier_id").eq("published",true);
+    var supIds=uniq((supRows.data||[]).map(function(p){return p.supplier_id;}).filter(Boolean));
+    var sups=await suppliers(supIds);
+    var nSup=supIds.filter(function(k){return sups[k];}).length,nVer=supIds.filter(function(k){return sups[k]&&sups[k].verified;}).length;
 
     var form=h("form",{class:"search",role:"search"},[h("input",{type:"search",placeholder:"O que você quer importar da Índia?","aria-label":"Buscar produtos"}),h("button",{type:"submit"},"Buscar")]);
     form.addEventListener("submit",function(e){e.preventDefault();go(form.querySelector("input").value);});
@@ -614,7 +620,7 @@ footer p{margin:.4rem 0 0}
         form,
         h("div",{class:"tags"},["Mais buscados:",pg.slice(0,5).map(function(g){return h("a",{href:BASE+"/busca?grp="+g.k},g.label);})]),
         h("div",{class:"stats"},[
-          h("div",null,[h("b",null,num(prods.length)),h("span",null,"produtos")]),
+          h("div",null,[h("b",null,num(totalProds)),h("span",null,"produtos")]),
           h("div",null,[h("b",null,num(nVer||nSup)),h("span",null,(nVer?"fornecedor":"fornecedor")+((nVer||nSup)===1?"":"es")+(nVer?((nVer===1)?" verificado":" verificados"):""))]),
           h("div",null,[h("b",null,num(pg.length)),h("span",null,"categorias")]),
           h("div",null,[h("b",null,"R$ 0"),h("span",null,"para pedir orçamento")])
