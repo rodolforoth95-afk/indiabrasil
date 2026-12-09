@@ -20,6 +20,7 @@ create table if not exists public.products (
   description   text,
   search_terms  text,                        -- palavras em português p/ busca (sinônimos: "oftalmológico", "colírio"...)
   image_path    text,                        -- arquivo no bucket público product-images
+  generic_image text,                        -- tipo de imagem genérica (assets/js/generic-images.js) p/ produto sem foto
   price_min     numeric,
   price_max     numeric,
   currency      text,
@@ -64,6 +65,9 @@ where exists (select 1 from public.products p where p.supplier_id = s.id and p.p
 
 grant select on public.marketplace_suppliers to anon, authenticated;
 
+-- Banco já criado antes da imagem genérica: a coluna nova
+alter table public.products add column if not exists generic_image text;
+
 -- 3) Publicar / tirar do ar o catálogo de um fornecedor (botão no /admin)
 create or replace function public.publish_catalogue(p_supplier uuid)
 returns integer
@@ -80,11 +84,11 @@ begin
   if v_sum is null then raise exception 'Este fornecedor ainda não tem resumo do catálogo'; end if;
 
   delete from public.products where supplier_id = p_supplier;
-  insert into public.products (supplier_id, reference, code, name, name_pt, category, description, search_terms, image_path,
+  insert into public.products (supplier_id, reference, code, name, name_pt, category, description, search_terms, image_path, generic_image,
     price_min, price_max, currency, price_unit, moq, specs, variants, variant_count, certifications, source)
   select p_supplier, v_ref,
     coalesce(p->'specs'->>'Código', p->>'code'),
-    p->>'name', p->>'name_pt', p->>'category', p->>'description', p->>'search_terms', p->>'image',
+    p->>'name', p->>'name_pt', p->>'category', p->>'description', p->>'search_terms', p->>'image', p->>'generic_image',
     nullif(p->>'price_min','')::numeric, nullif(p->>'price_max','')::numeric,
     v_sum->>'currency', p->>'price_unit', p->>'moq',
     coalesce(p->'specs','{}'::jsonb), coalesce(p->'variants','[]'::jsonb),

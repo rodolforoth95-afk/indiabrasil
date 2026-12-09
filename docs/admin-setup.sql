@@ -101,3 +101,7 @@ create policy "admins requeue jobs"
   using (public.is_admin()) with check (public.is_admin() and status = 'queued');
 
 revoke all on public.catalogue_jobs from anon;
+
+-- 5b) Opção "Ler também o site do fornecedor" do botão Processar com IA
+--     (a IA só lê o site quando o admin marca essa opção)
+alter table public.catalogue_jobs add column if not exists use_site boolean not null default false;
