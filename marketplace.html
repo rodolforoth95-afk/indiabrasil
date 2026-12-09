@@ -25,6 +25,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="/assets/js/generic-images.js"></script>
 <style>
 :root{
   --navy:#0F1A3D; --navy-2:#1A2A5E; --navy-3:#23407A; --green:#0B7A55; --green-2:#00C853; --orange:#FF9100; --orange-d:#E07B00;
@@ -147,6 +148,8 @@ main.wrap{padding-top:36px;padding-bottom:70px;min-height:60vh}
 .card>a{text-decoration:none;color:inherit;display:flex;flex-direction:column;flex:1}
 .card .ph{position:relative;aspect-ratio:1/1;background:var(--img);overflow:hidden}
 .card .ph img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
+.card .ph img.gen,.mos img.gen{object-position:center}
+img.gen[src$=".svg"]{object-fit:contain!important}
 .card .ph .illus-tag{position:absolute;left:8px;bottom:8px;z-index:2;background:rgba(15,26,61,.82);color:#fff;font-size:.66rem;font-weight:600;padding:.12rem .45rem;border-radius:6px}
 .illus-note{margin-top:.5rem;background:var(--cream);border:1px solid var(--line);border-radius:10px;padding:.55rem .7rem;font-size:.82rem;display:grid;gap:.15rem}
 .illus-note b{color:#B45F00}
@@ -475,15 +478,15 @@ footer p{margin:.4rem 0 0}
   }
 
   // --- Imagem do produto ---
-  // Com foto no catálogo: mostra a foto. Sem foto: usa outra foto do MESMO fornecedor (algo do catálogo do cliente)
-  // e, se ele não tiver nenhuma, um cartão só da categoria. Sem foto própria = marcado "Ilustrativa".
-  var SUPIMG=null;
+  // Com foto no catálogo: mostra a foto. Sem foto: imagem genérica do TIPO de produto (cápsula, xarope, tubo de PVC…),
+  // da biblioteca assets/generic (regras em assets/js/generic-images.js; o tipo pode vir definido em products.generic_image).
+  // Se nada servir, um cartão da categoria. Sem foto própria = marcado "Ilustrativa".
+  var HASGEN=null;
   async function illuData(){
-    if(SUPIMG)return;SUPIMG={};
-    try{
-      var rows=await fetchAll(function(){return sb.from("products").select("supplier_id,image_path").eq("published",true).order("id");});
-      rows.forEach(function(x){if(x.image_path){(SUPIMG[x.supplier_id]=SUPIMG[x.supplier_id]||[]).push(x.image_path);}});
-    }catch(e){}
+    // generic_image pode ainda não existir no banco (docs/marketplace-setup.sql): só pede a coluna se existir
+    if(HASGEN!==null)return;
+    try{var t=await sb.from("products").select("generic_image").limit(1);HASGEN=!t.error;}catch(e){HASGEN=false;}
+    if(HASGEN&&COLS.indexOf("generic_image")<0)COLS+=",generic_image";
   }
   function hashId(s){s=String(s||"");var n=0;for(var i=0;i<s.length;i++)n=(n*31+s.charCodeAt(i))>>>0;return n;}
   function catGroup(cat){
@@ -545,8 +548,8 @@ footer p{margin:.4rem 0 0}
   // Decide a imagem do produto
   function imgFor(p){
     if(p.image_path)return {src:IMG+p.image_path,illus:false};
-    var sibs=(SUPIMG&&SUPIMG[p.supplier_id])||[],uniq=sibs.filter(function(v,i){return sibs.indexOf(v)===i;});
-    if(uniq.length){return {src:IMG+uniq[hashId(p.id)%uniq.length],illus:true,sibling:true};}
+    var t=window.GENERIC&&GENERIC.typeFor(p);
+    if(t)return {src:GENERIC.src(t),illus:true,generic:true,label:t.label};
     return {placeholder:true,illus:true,group:catGroup(p.category),cat:p.category};
   }
 
@@ -555,7 +558,7 @@ footer p{margin:.4rem 0 0}
     var add=h("button",{class:"add",type:"button",title:"Adicionar à lista de cotação","aria-label":"Adicionar "+p.name+" à lista de cotação","aria-pressed":on?"true":"false",onclick:function(){toggleList(p,add);}},on?"✓":"+");
     var el=h("div",{class:"card","data-pid":p.id},[
       h("a",{href:productUrl(p)},[
-        h("div",{class:"ph"},[im.src?h("img",{src:im.src,alt:p.name,loading:"lazy"}):im.placeholder?placeholderEl(im.cat,im.group):null,
+        h("div",{class:"ph"},[im.src?h("img",{src:im.src,alt:p.name,loading:"lazy",class:im.generic?"gen":null}):im.placeholder?placeholderEl(im.cat,im.group):null,
           im.illus?h("span",{class:"illus-tag"},"Ilustrativa"):null,
           h("div",{class:"badges"},[s&&s.verified?h("span",{class:"badge v"},"✓ Verificado"):null,tg.slice(0,s&&s.verified?1:2).map(function(t){return h("span",{class:"badge"+(/amostra/i.test(t)?" o":"")},t);})])]),
         h("div",{class:"bd"},[
@@ -673,7 +676,7 @@ footer p{margin:.4rem 0 0}
       v.appendChild(h("div",{class:"sec"},h("h2",null,"Fornecedores em destaque")));
       v.appendChild(h("div",{class:"sups"},top.map(function(id){var s=sups[id],ps=bySup[id];
         return h("a",{class:"sup",href:BASE+"/fornecedor/"+id},[
-          h("div",{class:"mos"},ps.slice(0,3).map(function(p){var mi=imgFor(p);return mi.src?h("img",{src:mi.src,alt:"",loading:"lazy"}):placeholderEl(mi.cat,mi.group);})),
+          h("div",{class:"mos"},ps.slice(0,3).map(function(p){var mi=imgFor(p);return mi.src?h("img",{src:mi.src,alt:"",loading:"lazy",class:mi.generic?"gen":null}):placeholderEl(mi.cat,mi.group);})),
           h("div",null,[h("h3",null,supLabel(s.reference)),h("p",null,[s.verified?h("span",{class:"ver"},"✓ Verificado · "):null,(s.state?s.state+", ":"")+"Índia",years(s)?" · "+years(s)+" de mercado":""]),
             h("p",null,ps.length+" produtos · "+uniq(ps.map(function(p){return p.category;})).slice(0,2).join(", "))])
         ]);})));
@@ -799,8 +802,8 @@ footer p{margin:.4rem 0 0}
     v.appendChild(h("div",{class:"crumbs"},[h("a",{href:BASE},"Marketplace")," › ",p.category?h("a",{href:BASE+"/busca?grp="+catParent(p.category).k},parentByKey(catParent(p.category).k).label):"Produtos",p.category?[" › ",h("a",{href:BASE+"/busca?cat="+encodeURIComponent(p.category)},cleanCat(p.category))]:null," › ",p.name]));
     var img=im.src?h("img",{src:im.src,alt:p.name}):im.placeholder?placeholderEl(im.cat,im.group):null;
     v.appendChild(h("div",{class:"pd"},[
-      h("div",{class:"gallery"},[h("div",{class:"main"+(im.src?"":" nozoom"),onclick:function(){if(im.src)zoom(im.src);}},img),
-        im.illus?h("div",{class:"illus-note"},[h("b",null,"Imagem ilustrativa"),h("span",null,im.sibling?"Este item ainda não tem foto própria no catálogo — mostramos outra imagem do mesmo fornecedor. Peça a foto real do produto ao pedir o orçamento.":"Este item ainda não tem foto no catálogo. Peça a foto real do produto ao pedir o orçamento.")])
+      h("div",{class:"gallery"},[h("div",{class:"main"+(im.src&&!im.generic?"":" nozoom"),onclick:function(){if(im.src&&!im.generic)zoom(im.src);}},img),
+        im.illus?h("div",{class:"illus-note"},[h("b",null,"Imagem ilustrativa"),h("span",null,im.generic?"Este item ainda não tem foto no catálogo — mostramos uma imagem genérica do tipo de produto ("+im.label+"). Peça a foto real do produto ao pedir o orçamento.":"Este item ainda não tem foto no catálogo. Peça a foto real do produto ao pedir o orçamento.")])
         :(specs._credit?h("p",{class:"credit"},["Foto: ",specs._credit_url?h("a",{href:specs._credit_url,target:"_blank",rel:"noopener"},specs._credit):specs._credit]):null)]),
       h("div",{class:"pinfo"},[
         h("h1",null,pname(p)),

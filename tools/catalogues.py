@@ -10,13 +10,15 @@ Comandos:
     python3 tools/catalogues.py download IB-XXX  # baixa para catalogues/IB-XXX/
     python3 tools/catalogues.py save IB-XXX resumo.json
     python3 tools/catalogues.py render IB-XXX    # PDFs -> páginas em JPG + texto (para ler)
-    python3 tools/catalogues.py queue            # pedidos do botão "Processar com IA" do /admin
+    python3 tools/catalogues.py site IB-XXX      # lê o site do fornecedor: textos, fotos e catálogos linkados
+    python3 tools/catalogues.py queue           # pedidos do botão "Processar com IA" (" site" = ler o site também)
     python3 tools/catalogues.py job IB-XXX processing|error|done ["mensagem"]
     python3 tools/catalogues.py images IB-XXX    # fotos dos produtos (página do catálogo) -> marketplace
     python3 tools/catalogues.py sitemap          # gera sitemap.xml com os produtos publicados (commit + push)
     python3 tools/catalogues.py publish IB-XXX   # coloca o resumo no marketplace (igual ao botão do /admin)
 """
 import datetime
+import html.parser
 import json
 import os
 import re
@@ -228,6 +230,164 @@ def fetch_link(url, folder, index):
     return dest
 
 
+class _PageParser(html.parser.HTMLParser):
+    """Texto da página em ordem, com [IMG ...] onde aparece cada imagem e a lista de links."""
+    SKIP = {"script", "style", "noscript", "svg", "head"}
+    BLOCK = {"p", "div", "li", "tr", "br", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "table", "ul", "ol"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts, self.links, self.imgs, self.skip, self.title, self._in_title = [], [], [], 0, "", False
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in self.SKIP:
+            self.skip += 1
+        if tag == "title":
+            self._in_title = True
+        if tag in self.BLOCK:
+            self.parts.append("\n")
+        if tag in ("td", "th"):
+            self.parts.append("\t")
+        if tag == "a" and a.get("href"):
+            self.links.append(a["href"])
+        if tag == "img":
+            src = a.get("src") or a.get("data-src") or a.get("data-lazy-src")
+            if src:
+                self.imgs.append(src)
+                self.parts.append("\n[IMG %s | alt=%s]\n" % (src, (a.get("alt") or "").strip()))
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP and self.skip:
+            self.skip -= 1
+        if tag == "title":
+            self._in_title = False
+        if tag in self.BLOCK:
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if self._in_title:
+            self.title += data
+        elif not self.skip and data.strip():
+            self.parts.append(re.sub(r"\s+", " ", data))
+
+    def text(self):
+        t = "".join(self.parts)
+        t = re.sub(r"[ \t]*\n[ \t]*", "\n", t)
+        return re.sub(r"\n{3,}", "\n\n", t).strip()
+
+
+def cmd_site(ref, max_pages=40):
+    """Lê o site do fornecedor (campo website do cadastro): até 40 páginas do mesmo domínio.
+    Grava catalogues/REF/site/pNN.txt (texto de cada página com [IMG arquivo] onde cada foto aparece),
+    site/img/ (fotos de produto, ignora ícones pequenos) e site/index.txt. Arquivos de catálogo
+    linkados no site (PDF, XLSX, PPTX) vão para catalogues/REF/ como N-arquivo, igual ao download,
+    para render/texto pegarem."""
+    folder = os.path.join(OUT, ref)
+    path = os.path.join(folder, "supplier.json")
+    s = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else supplier(ref)
+    start = (s.get("website") or "").strip()
+    if not start:
+        sys.exit("%s não tem website no cadastro." % ref)
+    if not re.match(r"https?://", start):
+        start = "https://" + start
+    host = urllib.parse.urlparse(start).netloc.lower().removeprefix("www.")
+    site = os.path.join(folder, "site")
+    imgdir = os.path.join(site, "img")
+    os.makedirs(imgdir, exist_ok=True)
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=SSL))
+    opener.addheaders = [("User-Agent", "Mozilla/5.0 (catalogue-fetch)")]
+
+    def get(u, limit):
+        with opener.open(u, timeout=60) as r:
+            return r.read(limit + 1), (r.headers.get("content-type") or "").lower(), r.geturl()
+
+    def same_site(u):
+        p = urllib.parse.urlparse(u)
+        return p.scheme in ("http", "https") and p.netloc.lower().removeprefix("www.") == host
+
+    queue, seen, pages, img_names, docs = [start], set(), [], {}, []
+    existing = len([f for f in os.listdir(folder) if re.match(r"\d+-", f)])
+    while queue and len(pages) < max_pages:
+        url = urllib.parse.urldefrag(queue.pop(0))[0]
+        if url in seen:
+            continue
+        seen.add(url)
+        low = url.lower().split("?")[0]
+        if re.search(r"\.(pdf|xlsx|xls|pptx|ppt)$", low):
+            docs.append(url)
+            continue
+        if re.search(r"\.(jpe?g|png|gif|webp|svg|zip|rar|mp4|doc|docx)$", low):
+            continue
+        try:
+            data, ct, final = get(url, 5 * 1024 * 1024)
+        except Exception as e:
+            print("  não abriu %s (%s)" % (url, e))
+            continue
+        if "application/pdf" in ct:
+            docs.append(url)
+            continue
+        if "text/html" not in ct:
+            continue
+        p = _PageParser()
+        p.feed(data.decode("utf-8", "replace"))
+        text = p.text()
+        for src in p.imgs:
+            iu = urllib.parse.urljoin(final, src)
+            if iu in img_names or not re.search(r"\.(jpe?g|png|webp)(\?|$)", iu.lower()):
+                continue
+            try:
+                idata, ict, _ = get(iu, 8 * 1024 * 1024)
+            except Exception:
+                continue
+            if len(idata) < 8 * 1024 or len(idata) > 8 * 1024 * 1024 or not ict.startswith("image/"):
+                continue  # ícone, logo pequeno ou arquivo enorme
+            name = re.sub(r"[^\w.\-]+", "_", os.path.basename(urllib.parse.urlparse(iu).path))[-60:] or "img.jpg"
+            while name in img_names.values():
+                name = "x" + name
+            with open(os.path.join(imgdir, name), "wb") as f:
+                f.write(idata)
+            img_names[iu] = name
+        for src in p.imgs:  # troca o endereço pelo arquivo salvo
+            iu = urllib.parse.urljoin(final, src)
+            if iu in img_names:
+                text = text.replace("[IMG %s " % src, "[IMG site/img/%s " % img_names[iu])
+        n = len(pages) + 1
+        with open(os.path.join(site, "p%02d.txt" % n), "w", encoding="utf-8") as f:
+            f.write("URL: %s\nTÍTULO: %s\n\n%s\n" % (final, p.title.strip(), text))
+        pages.append((n, final, p.title.strip()))
+        for href in p.links:
+            u = urllib.parse.urldefrag(urllib.parse.urljoin(final, href))[0]
+            if same_site(u) and u not in seen:
+                queue.append(u)
+            elif re.search(r"\.(pdf|xlsx|pptx)(\?|$)", u.lower()) or "drive.google.com" in u or "dropbox.com" in u:
+                docs.append(u)  # catálogo hospedado fora do site (Drive, Dropbox, CDN)
+    saved = []
+    for u in list(dict.fromkeys(docs))[:8]:
+        existing += 1
+        dest = fetch_link(u, folder, existing)
+        if dest:
+            saved.append(dest)
+            ext = dest.lower().rsplit(".", 1)[-1]
+            text = xlsx_to_text(dest) if ext == "xlsx" else pptx_to_text(dest) if ext == "pptx" else None
+            if text is not None:
+                with open(dest + ".txt", "w", encoding="utf-8") as f:
+                    f.write(text)
+        else:
+            existing -= 1
+    with open(os.path.join(site, "index.txt"), "w", encoding="utf-8") as f:
+        f.write("Site: %s (lido em %s)\n\nPÁGINAS\n" % (start, utcnow()[:10]))
+        f.writelines("p%02d.txt  %s  %s\n" % (n, u, t) for n, u, t in pages)
+        f.write("\nFOTOS (site/img/)\n")
+        f.writelines("%s  <- %s\n" % (v, k) for k, v in img_names.items())
+        f.write("\nCATÁLOGOS BAIXADOS DO SITE\n")
+        f.writelines(os.path.basename(d) + "\n" for d in saved)
+    print("%s: %d páginas, %d fotos, %d catálogo(s) -> %s" % (
+        ref, len(pages), len(img_names), len(saved), os.path.relpath(site, ROOT)))
+    for d in saved:
+        print("  catálogo do site: " + os.path.relpath(d, ROOT))
+
+
 # --- Comandos ---
 
 def cmd_pending():
@@ -301,10 +461,10 @@ def set_job(ref, status, error=None):
 
 def cmd_queue():
     # "processing" há mais de 2 h = execução anterior travou; volta para a fila
-    rows = call("GET", "/rest/v1/catalogue_jobs?select=reference,status,requested_at,started_at"
-                       "&status=in.(queued,processing)&order=requested_at")
+    # select=* : use_site (opção "Ler também o site") pode ainda não existir no banco
+    rows = call("GET", "/rest/v1/catalogue_jobs?select=*&status=in.(queued,processing)&order=requested_at")
     limit = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=2)
-    todo = [r["reference"] for r in rows if r["status"] == "queued" or
+    todo = [r["reference"] + (" site" if r.get("use_site") else "") for r in rows if r["status"] == "queued" or
             (r["started_at"] and datetime.datetime.fromisoformat(r["started_at"]) < limit)]
     print("\n".join(todo) if todo else "Fila vazia.")
 
@@ -333,46 +493,73 @@ def cmd_render(ref):
 
 def cmd_images(ref):
     """Envia a foto de cada produto para o bucket público product-images e grava o caminho em
-    products[].image no resumo salvo. A foto é a página do catálogo indicada em source ("p. N"),
-    renderizada em alta resolução e recortada por image_crop = [x, y, largura, altura] em frações
-    da página (no produto ou no resumo inteiro); sem image_crop, vai a página inteira."""
+    products[].image no resumo salvo. De onde vem a foto:
+    - image_file (caminho dentro de catalogues/REF, ex.: "site/img/foto.jpg" ou a imagem enviada no cadastro):
+      usa esse arquivo (recortado por image_crop, se houver; reduzido para no máximo 1600 px);
+    - senão, a página do catálogo indicada em source ("p. N", com source_file se houver mais de um PDF),
+      renderizada em alta resolução e recortada por image_crop = [x, y, largura, altura] em frações
+      da página (no produto ou no resumo inteiro); sem image_crop, vai a página inteira."""
     row = call("GET", "/rest/v1/catalogue_summaries?reference=eq." + urllib.parse.quote(ref) + "&select=summary")
     if not row:
         sys.exit("Sem resumo salvo para " + ref)
     summary = row[0]["summary"]
     folder = os.path.join(OUT, ref)
     pdfs = [f for f in sorted(os.listdir(folder)) if f.lower().endswith(".pdf")] if os.path.isdir(folder) else []
-    if not pdfs:
+    if not pdfs and not any(p.get("image_file") for p in summary.get("products", [])):
         sys.exit("Rode antes: python3 tools/catalogues.py download " + ref)
     out = os.path.join(folder, "marketplace")
     os.makedirs(out, exist_ok=True)
-    sent, done = 0, {}
+
+    def crop_tag(crop):
+        # o recorte entra no nome: produtos diferentes na mesma página/foto ganham arquivos separados
+        return "-c" + "_".join("%d" % round(float(v) * 1000) for v in crop) if crop else ""
+
+    def cut(src, local, crop):
+        dims = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", src], capture_output=True, text=True).stdout
+        w, h = [int(x) for x in re.findall(r"pixel(?:Width|Height): (\d+)", dims)]
+        x, y, cw, ch = crop
+        subprocess.run(["sips", "-s", "format", "jpeg", "-c", str(int(ch * h)), str(int(cw * w)),
+                        "--cropOffset", str(int(y * h)), str(int(x * w)), src, "--out", local], capture_output=True, check=True)
+
+    sent, done, missing = 0, {}, []
     for prod in summary.get("products", []):
-        m = re.search(r"(\d+)", prod.get("source") or "")
-        if not m:
-            continue
-        pdf = prod.get("source_file") or pdfs[0]
-        hd = os.path.join(folder, "pages-hd-" + pdf[:-4])
-        if not os.path.isdir(hd):
-            os.makedirs(hd)
-            subprocess.run(["osascript", "-l", "JavaScript", os.path.join(ROOT, "tools", "pdf2png.js"),
-                            os.path.join(folder, pdf), hd, "2000"], capture_output=True, check=True)
-        page = os.path.join(hd, "p%03d.jpg" % int(m.group(1)))
-        if not os.path.exists(page):
-            continue
-        crop = prod.get("image_crop") or summary.get("image_crop")
-        # o recorte entra no nome: produtos diferentes na mesma página ganham fotos separadas
-        tag = "-c" + "_".join("%d" % round(float(v) * 1000) for v in crop) if crop else ""
-        name = "%s-p%03d%s.jpg" % (pdf[:-4][:40], int(m.group(1)), tag)
-        local = os.path.join(out, re.sub(r"[^\w.\-]+", "_", name))
-        if crop:
-            dims = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", page], capture_output=True, text=True).stdout
-            w, h = [int(x) for x in re.findall(r"pixel(?:Width|Height): (\d+)", dims)]
-            x, y, cw, ch = crop
-            subprocess.run(["sips", "-c", str(int(ch * h)), str(int(cw * w)), "--cropOffset", str(int(y * h)), str(int(x * w)),
-                            page, "--out", local], capture_output=True, check=True)
+        img = prod.get("image_file")
+        if img:
+            src = os.path.normpath(os.path.join(folder, img))
+            if not src.startswith(folder + os.sep) or not os.path.exists(src):
+                missing.append(img)
+                continue
+            crop = prod.get("image_crop")
+            name = "%s%s.jpg" % (os.path.splitext(os.path.basename(src))[0][:40], crop_tag(crop))
+            local = os.path.join(out, re.sub(r"[^\w.\-]+", "_", name))
+            if crop:
+                cut(src, local, crop)
+            else:
+                subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "85", src, "--out", local],
+                               capture_output=True, check=True)
+            dims = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", local], capture_output=True, text=True).stdout
+            if max(int(v) for v in re.findall(r"pixel(?:Width|Height): (\d+)", dims)) > 1600:
+                subprocess.run(["sips", "-Z", "1600", local], capture_output=True, check=True)  # só reduz, nunca amplia
         else:
-            subprocess.run(["sips", "-s", "formatOptions", "80", page, "--out", local], capture_output=True, check=True)
+            m = re.match(r"\s*p\.?\s*(\d+)", prod.get("source") or "", re.I)
+            if not m or not pdfs:
+                continue
+            pdf = prod.get("source_file") or pdfs[0]
+            hd = os.path.join(folder, "pages-hd-" + pdf[:-4])
+            if not os.path.isdir(hd):
+                os.makedirs(hd)
+                subprocess.run(["osascript", "-l", "JavaScript", os.path.join(ROOT, "tools", "pdf2png.js"),
+                                os.path.join(folder, pdf), hd, "2000"], capture_output=True, check=True)
+            page = os.path.join(hd, "p%03d.jpg" % int(m.group(1)))
+            if not os.path.exists(page):
+                continue
+            crop = prod.get("image_crop") or summary.get("image_crop")
+            name = "%s-p%03d%s.jpg" % (pdf[:-4][:40], int(m.group(1)), crop_tag(crop))
+            local = os.path.join(out, re.sub(r"[^\w.\-]+", "_", name))
+            if crop:
+                cut(page, local, crop)
+            else:
+                subprocess.run(["sips", "-s", "formatOptions", "80", page, "--out", local], capture_output=True, check=True)
         dest = "%s/%s" % (ref, os.path.basename(local))
         if dest not in done:
             call("POST", "/storage/v1/object/product-images/" + urllib.parse.quote(dest),
@@ -383,6 +570,8 @@ def cmd_images(ref):
     call("PATCH", "/rest/v1/catalogue_summaries?reference=eq." + urllib.parse.quote(ref),
          {"summary": summary, "updated_at": utcnow()}, {"Prefer": "return=minimal"})
     print("%s: %d imagens enviadas, %d produtos com foto" % (ref, sent, sum(1 for p in summary.get("products", []) if p.get("image"))))
+    for img in missing:
+        print("  aviso: image_file não encontrado: " + img)
 
 
 def cmd_publish(ref):
@@ -443,6 +632,15 @@ def cmd_sitemap():
 def cmd_save(ref, path):
     s = supplier(ref)
     summary = json.load(open(path, encoding="utf-8"))
+    # generic_image: só tipos que existem na biblioteca (assets/js/generic-images.js)
+    gi = os.path.join(ROOT, "assets", "js", "generic-images.js")
+    kinds = set(re.findall(r'\{k: "([a-z_]+)"', open(gi, encoding="utf-8").read())) if os.path.exists(gi) else set()
+    prods = summary.get("products") or []
+    bad = sorted({p.get("generic_image") for p in prods if p.get("generic_image") and p.get("generic_image") not in kinds})
+    if kinds and bad:
+        print("  aviso: generic_image desconhecido (vai usar o automático): " + ", ".join(bad))
+    if kinds and prods and not any(p.get("generic_image") for p in prods):
+        print("  aviso: nenhum produto com generic_image (a vitrine escolhe pelo nome/categoria)")
     row = {"supplier_id": s["id"], "reference": ref, "summary": summary,
            "source_files": summary.get("source_files") or [], "generated_by": summary.get("generated_by"),
            "updated_at": utcnow()}
@@ -463,6 +661,8 @@ if __name__ == "__main__":
         cmd_save(a[1], a[2])
     elif a[:1] == ["render"] and len(a) == 2:
         cmd_render(a[1])
+    elif a[:1] == ["site"] and len(a) == 2:
+        cmd_site(a[1])
     elif a[:1] == ["images"] and len(a) == 2:
         cmd_images(a[1])
     elif a[:1] == ["publish"] and len(a) == 2:

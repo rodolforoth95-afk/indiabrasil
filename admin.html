@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="/assets/js/generic-images.js"></script>
 <style>
 :root{
   --navy:#0F1A3D; --green:#0B7A55; --green-2:#00C853; --orange:#FF9100;
@@ -107,10 +108,16 @@ details.prod summary::before{content:"▸";color:var(--muted);transition:transfo
 details.prod[open] summary::before{transform:rotate(90deg)}
 details.prod summary b{flex:1 1 220px}
 details.prod .body{padding:0 .9rem .9rem}
+details.prod summary .thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;background:#EEF1F5;flex:none;align-self:center}
+details.prod summary .thumb.gen{object-fit:contain}
+.gen-pick{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .7rem;margin:.2rem 0 .8rem;font-size:.85rem}
+.gen-pick select{max-width:100%}
 ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
 .empty{padding:28px;text-align:center;color:var(--muted)}
 .ai{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .8rem}
 .btn-ai{background:var(--navy);color:#fff}
+.site-opt{display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;cursor:pointer}
+.site-opt input{width:16px;height:16px;margin:0;accent-color:var(--green)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn-ai{background:var(--orange);color:#0F1A3D}}
 .btn[disabled]{opacity:.55;cursor:default;filter:none}
 .pill.err{background:rgba(180,35,24,.12);color:var(--error)}
@@ -153,6 +160,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
   var SUPABASE_URL="https://fwlgkmtttaelntnibifd.supabase.co";
   var SUPABASE_ANON_KEY="sb_publishable_rOCe8m9bS5WTyUhS59fsQA_FEoMGE4C"; // publishable: só funciona com as regras do banco
   var BUCKET="catalogues";
+  var PIMG=SUPABASE_URL+"/storage/v1/object/public/product-images/";
   var STATUS={new:"Novo",in_review:"Em análise",verified:"Verificado",published:"Publicado",rejected:"Recusado"};
 
   var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
@@ -215,20 +223,39 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
   // --- Processar com IA: coloca na fila; a tarefa "processar-catalogos-ia" no Mac (Run now) lê e salva o resumo ---
   var JOB={queued:["Na fila","warn"],processing:["Processando…","warn"],error:["Erro na IA","err"]};
   function jobPill(j){var t=j&&JOB[j.status];return t?h("span",{class:"pill "+t[1],title:j.error||""},t[0]):null;}
-  async function requestAI(s){
+  // useSite: a IA também lê o site do fornecedor (só quando o admin marca a opção)
+  async function requestAI(s,useSite){
     var email=(await sb.auth.getSession()).data.session.user.email;
-    var r=await sb.from("catalogue_jobs").upsert({supplier_id:s.id,reference:s.reference,status:"queued",requested_at:new Date().toISOString(),requested_by:email,started_at:null,finished_at:null,error:null});
+    var job={supplier_id:s.id,reference:s.reference,status:"queued",requested_at:new Date().toISOString(),requested_by:email,started_at:null,finished_at:null,error:null,use_site:!!useSite};
+    var r=await sb.from("catalogue_jobs").upsert(job);
+    if(r.error&&/use_site/.test(r.error.message||"")){
+      // coluna ainda não criada no banco (docs/admin-setup.sql, item 5b)
+      if(useSite)return fail({message:"Para ler o site, rode antes no Supabase o item 5b de docs/admin-setup.sql (coluna use_site)."});
+      delete job.use_site;r=await sb.from("catalogue_jobs").upsert(job);
+    }
     if(r.error)return fail(r.error);
     var row=all.find(function(x){return x.id===s.id;});if(row)row.catalogue_jobs={status:"queued"};
   }
-  function aiButton(s,job,after){
+  function aiButton(s,job,after,siteBox){
     var busy=job&&(job.status==="queued"||job.status==="processing");
     var b=h("button",{class:"btn btn-sm btn-ai",type:"button",onclick:async function(e){
-      e.stopPropagation();b.disabled=true;await requestAI(s);after();
+      e.stopPropagation();b.disabled=true;await requestAI(s,siteBox&&siteBox.checked);after();
     }},hasSum(s)?"Reprocessar com IA":"Processar com IA");
-    b.disabled=busy||!hasCat(s);
-    if(!hasCat(s))b.title="Sem catálogo para processar";
+    function sync(){
+      var ok=hasCat(s)||(siteBox&&siteBox.checked);
+      b.disabled=busy||!ok;
+      b.title=ok?"":siteBox?"Sem catálogo: marque “Ler o site” para montar pelo site":"Sem catálogo para processar";
+    }
+    if(siteBox)siteBox.addEventListener("change",sync);
+    sync();
     return b;
+  }
+  function siteOption(s,job){
+    if(!s.website)return null;
+    var box=h("input",{type:"checkbox"});
+    box.checked=!!(job&&job.use_site&&job.status!=="done");
+    var host=s.website.replace(/^https?:\/\//,"").replace(/\/$/,"");
+    return {box:box,el:h("label",{class:"site-opt",title:"A IA lê as páginas, fotos e catálogos do site e junta com o que o fornecedor enviou"},[box," Ler também o site do fornecedor ("+host+")"])};
   }
   function renderList(){
     var q=$("q").value.trim().toLowerCase(),fs=$("fStatus").value,fm=$("fSum").value;
@@ -261,7 +288,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     var s=r.data;
     var m=await sb.from("catalogue_summaries").select("summary,updated_at,generated_by").eq("supplier_id",s.id).maybeSingle();
     if(m.error)return fail(m.error);
-    var j=await sb.from("catalogue_jobs").select("status,requested_at,started_at,error").eq("supplier_id",s.id).maybeSingle();
+    var j=await sb.from("catalogue_jobs").select("*").eq("supplier_id",s.id).maybeSingle();
     if(j.error)return fail(j.error);
     var job=j.data;s.catalogue_summaries=m.data?[m.data]:[];
 
@@ -298,13 +325,14 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     d.appendChild(jbox);supplierJourney(s.reference,jbox).catch(function(e){console.error(e);});
 
     var again=function(){if(location.hash==="#/"+ref)renderDetail(ref).catch(fail);};
-    var msg=!hasCat(s)?"Este fornecedor não enviou catálogo.":
-      job&&job.status==="queued"?"Na fila desde "+new Date(job.requested_at).toLocaleString("pt-BR")+". Agora, no app do Claude no Mac: Scheduled → “India Brazil – Processar catálogos com IA” → Run now. A IA transcreve o catálogo inteiro e recorta as fotos; quando terminar, recarregue esta página, confira o resumo e clique em “Publicar no marketplace”.":
+    var site=siteOption(s,job);
+    var msg=!hasCat(s)?"Este fornecedor não enviou catálogo."+(site?" Marque “Ler também o site” para a IA montar o catálogo pelo site.":""):
+      job&&job.status==="queued"?(job.use_site?"Na fila (com leitura do site) desde ":"Na fila desde ")+new Date(job.requested_at).toLocaleString("pt-BR")+". Agora, no app do Claude no Mac: Scheduled → “India Brazil – Processar catálogos com IA” → Run now. A IA transcreve o catálogo inteiro e recorta as fotos; quando terminar, recarregue esta página, confira o resumo e clique em “Publicar no marketplace”.":
       job&&job.status==="processing"?"O Claude está lendo o catálogo. Catálogos grandes levam alguns minutos; recarregue a página para ver o resultado.":
       job&&job.status==="error"?"A última tentativa falhou: "+(job.error||"erro desconhecido")+".":
       m.data?"Gerar o resumo de novo substitui o atual.":"Passo 1: o Claude lê o catálogo inteiro, transcreve todos os produtos e variações e recorta as fotos. Passo 2: você confere aqui e publica no marketplace.";
     d.appendChild(h("div",{class:"card",style:"margin-bottom:16px"},h("div",{class:"ai"},[
-      h("b",null,"Resumo com IA"),jobPill(job),h("span",{class:"muted",style:"flex:1 1 260px"},msg),aiButton(s,job,again)
+      h("b",null,"Resumo com IA"),jobPill(job),h("span",{class:"muted",style:"flex:1 1 260px"},msg),site&&site.el,aiButton(s,job,again,site&&site.box)
     ])));
     if(m.data)d.appendChild(await marketCard(s,again));
     if(m.data)d.appendChild(summaryView(s,m.data));
@@ -362,9 +390,31 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     if(tl.length)box.appendChild(h("div",{class:"section"},[h("h3",null,"Condições comerciais"),dl(tl)]));
 
     var list=h("div",{class:"section"},h("h3",null,"Produtos ("+prods.length+")"));
-    prods.forEach(function(p){
+    prods.forEach(function(p,idx){
       var vars=p.variants||[];
       var body=h("div",{class:"body"});
+      // Imagem: foto própria ou genérica do tipo de produto (assets/js/generic-images.js); o tipo pode ser trocado aqui
+      var G=window.GENERIC,auto=G?G.typeFor(Object.assign({},p,{generic_image:null})):null;
+      var thumb=h("img",{class:"thumb",alt:"",loading:"lazy"});
+      function paint(){
+        if(p.image){thumb.src=PIMG+p.image;thumb.className="thumb";thumb.title="Foto do catálogo";return;}
+        var t=G?G.typeFor(p):null;if(!t)return;
+        thumb.src=G.src(t);thumb.className="thumb gen";thumb.title="Imagem genérica: "+t.label;
+      }
+      paint();
+      if(G){
+        var sel=h("select",{"aria-label":"Tipo de imagem genérica",onchange:async function(){
+          var v=sel.value,old=p.generic_image||"";sel.disabled=true;
+          var r=await sb.rpc("set_generic_image",{p_supplier:s.id,p_index:idx,p_type:v});
+          sel.disabled=false;
+          if(r.error){sel.value=old;return fail(/set_generic_image/.test(r.error.message||"")?{message:"Rode antes no Supabase o arquivo docs/generic-images.sql."}:r.error);}
+          p.generic_image=v||null;paint();
+        }},[h("option",{value:""},"Automático – "+(auto?auto.label:"genérico"))].concat(
+          G.types.map(function(t){return h("option",{value:t.k},t.group+" › "+t.label);})));
+        sel.value=p.generic_image&&G.byKey[p.generic_image]?p.generic_image:"";
+        body.appendChild(h("div",{class:"gen-pick"},[h("b",null,p.image?"Imagem (se faltar a foto):":"Imagem genérica:"),sel,
+          h("span",{class:"muted"},p.image?"o produto tem foto própria; a genérica só aparece se a foto sair.":"aparece na vitrine com o selo “Ilustrativa”.")]));
+      }
       if(p.description)body.appendChild(h("p",null,p.description));
       var info=[["Categoria",p.category],["MOQ",p.moq],["HS code",p.hs_code],["Embalagem",p.packaging],["Certificações",p.certifications],["Fonte",p.source]];
       Object.keys(p.specs||{}).forEach(function(k){info.push([k,p.specs[k]]);});
@@ -376,7 +426,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
           h("tbody",null,vars.map(function(v){return h("tr",null,[h("td",null,txt(v.name))].concat(keys.map(function(k){return h("td",null,txt((v.attributes||{})[k]));}),[h("td",{class:"mono"},txt(v.sku)),h("td",null,txt(money(v.price,cur))+(v.price!=null&&v.unit?" / "+v.unit:""))]));}))
         ])));
       }
-      list.appendChild(h("details",{class:"prod"},[h("summary",null,[h("b",null,p.name||"Sem nome"),h("span",{class:"muted"},vars.length+" variaç"+(vars.length===1?"ão":"ões")),h("span",null,priceRange(p,cur))]),body]));
+      list.appendChild(h("details",{class:"prod"},[h("summary",null,[thumb,h("b",null,p.name||"Sem nome"),h("span",{class:"muted"},vars.length+" variaç"+(vars.length===1?"ão":"ões")),h("span",null,priceRange(p,cur))]),body]));
     });
     if(!prods.length)list.appendChild(h("p",{class:"muted"},"Nenhum produto identificado."));
     box.appendChild(list);

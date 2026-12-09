@@ -30,9 +30,14 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
 - admin-orcamentos.html – time cria RFQs, vê cotações e conversa no chat (/admin-orcamentos, mesmo login do /admin)
 - marketplace.html – vitrine pública B2B (/marketplace, português; endereços reais /marketplace/produto/<id>/<nome>, ver rewrite no vercel.json): busca, categorias, produto com cotação rápida, lista de cotação, vitrine do fornecedor
   (o comprador vê "Fornecedor IB-XXXX", nunca nome/contato: o meio de campo é da India Brasil)
-  Imagem do produto (`imgFor`): com foto no catálogo, mostra a foto; sem foto, usa outra foto do MESMO fornecedor
-  (sibling) e, se ele não tiver nenhuma, um cartão só da categoria (ícone + nome). Sem foto própria = selo "Ilustrativa"
-  no card e aviso na página ("peça a foto real na cotação"). Tudo no front; não mexe no banco.
+  Imagem do produto (`imgFor`): com foto no catálogo, mostra a foto; sem foto, uma imagem GENÉRICA do tipo de produto
+  (cápsula, xarope, tubo de PVC…) da biblioteca `assets/generic/` – nunca a foto de outro produto. Sem foto própria = selo
+  "Ilustrativa" no card e aviso na página ("imagem genérica do tipo de produto – peça a foto real na cotação").
+- assets/js/generic-images.js + assets/generic/ – biblioteca de imagens genéricas (usada no marketplace e no /admin):
+  cada tipo tem `<tipo>.svg` (ilustração, gerada no mesmo estilo) e alguns `<tipo>.jpg` (foto de banco CC0/domínio público,
+  usada no lugar da ilustração; fontes em docs/generic-images.md). O tipo vem de `products.generic_image` (IA ou troca no
+  /admin, função `set_generic_image`) ou, sem ele, das regras do arquivo (nome em português → nome → categoria → termos).
+  A lista pode crescer: novo tipo = entrada no arquivo + `<tipo>.svg`/`.jpg`. SQL: docs/generic-images.sql
 - comprador.html – "Minha conta" do comprador (/comprador): criar conta (nome, empresa, WhatsApp, e-mail, senha) → confirmar e-mail
   → completar empresa → painel (novidades, pedidos por situação, mensagens, sob medida, lista, dados, login e segurança).
   Cada pedido tem um espaço com linha do tempo, chat, cotações (aceitar e negociar / pedir ajuste) e próximo passo.
@@ -74,17 +79,27 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
    Se houver `catalogue_link`, o `download` já baixa sozinho de links públicos de arquivo do Google Drive,
    Dropbox ou link direto (salva na mesma pasta como `N-<arquivo>`, e render/images/texto pegam ele igual aos outros).
    Links de PASTA (Drive/Dropbox folder) não dá para baixar sozinho: abrir à mão; se nada vier, anotar em `missing_info`.
+2b. Site do fornecedor – SÓ quando o dono pede: no /admin, opção "Ler também o site do fornecedor" ao lado de
+   "Processar com IA" (grava `catalogue_jobs.use_site`; `queue` mostra a linha como "IB-XXXX site") ou pedido numa conversa.
+   Aí rodar `python3 tools/catalogues.py site IB-XXXX`. Lê até 40 páginas
+   do mesmo domínio e grava `catalogues/IB-XXXX/site/` (`index.txt`, `pNN.txt` com `[IMG site/img/arquivo]` onde cada
+   foto aparece, e `img/`); PDFs/planilhas linkados vão para a pasta como `N-<arquivo>` (rodar render de novo).
+   Produtos do site: `source` "site – <página>" e foto em `image_file` "site/img/<arquivo>" (conferir que é a foto
+   daquele produto; ignorar logos, ícones e banners). O site complementa o que veio no cadastro, não substitui.
 3. Ler TODO o catálogo e escrever o JSON abaixo num arquivo temporário (no scratchpad, não no projeto).
 4. `python3 tools/catalogues.py save IB-XXXX arquivo.json` grava em `catalogue_summaries`; aparece em /admin.
 5. Fotos para o marketplace: `python3 tools/catalogues.py images IB-XXXX` renderiza a página de cada produto
    (campo source "p. N") em alta resolução, recorta por `image_crop` [x, y, largura, altura] em frações da página
    (no produto ou no resumo inteiro – conferir num JPG onde fica a foto) e grava `products[].image`.
+   Foto que é arquivo de imagem (enviada no cadastro ou baixada do site): `image_file` com o caminho dentro de
+   `catalogues/IB-XXXX/` (ex.: "1-foto.jpg", "site/img/x.jpg"), com `image_crop` opcional (frações da foto);
+   reduz para no máximo 1600 px. O recorte entra no nome do arquivo, então produtos da mesma página/foto não se misturam.
 6. No /admin, botão "Publicar no marketplace" (função `publish_catalogue`) copia o resumo para `products`.
 
 Botão "Processar com IA" do /admin: grava um pedido em `catalogue_jobs` (status queued). Nada roda sozinho:
 o dono clica em Run now na tarefa "processar-catalogos-ia" (app Claude no Mac, sem agendamento) ou pede
 "processe a fila" numa conversa. Ela roda `python3 tools/catalogues.py queue`,
-marca `job IB-XXXX processing`, faz os passos 2–5 (resumo + fotos: `save` → `job processing` → `images` → `job done`)
+marca `job IB-XXXX processing`, faz os passos 2–5, com o site só nas linhas "site" (resumo + fotos: `save` → `job processing` → `images` → `job done`)
 e, se falhar, `job IB-XXXX error "motivo"`. Depois o dono confere no /admin e clica em "Publicar no marketplace".
 
 Formato (textos em português; nomes de produto, SKUs e atributos como no catálogo; não inventar dados,
@@ -98,6 +113,11 @@ o nome de cada produto para português. Só depois defina a categoria. O comprad
   digitaria para achar o produto — incluindo o termo em português da área, não só o nome. Ex. para um colírio:
   "oftalmológico colírio olhos visão ocular medicamento remédio" (assim quem busca "oftalmológico" acha). Pense em
   como o comprador procura, não em como o catálogo escreve.
+- `generic_image`: o tipo de imagem genérica que representa o produto, para quando ele não tiver foto (preencha em TODOS,
+  mesmo com foto). Use um dos tipos de assets/js/generic-images.js (pela forma/objeto, não pela doença):
+  injetavel, colirio, spray_nasal, conta_gotas, xarope, pomada, capsula, comprimido, sache, fitoterapico, suplemento_po, embalagem_plastica, caixa, granulos_plasticos, corante, reagente, cristais, liquido_quimico, po_quimico, frasco_agricola, fertilizante_saco, cha_saquinho, cha_folhas, especiaria_moida, especiaria_inteira, sementes, graos, oleo_comestivel, mel, oleo_essencial, sabonete, maquiagem, creme_pote, frasco_cosmetico, fio_cone, roupa, tecido_rolo, couro, calcado, conexao_pvc, tubo_pvc, chapa_plastica, tela_plastica, vaso, mangueira, componente_eletronico, cabo_eletrico, maquina, peca_metal, generico.
+  Ex.: "Cefixime 200mg Tablets" → comprimido; "Multiplex Liquid-N" (líquido) → frasco_agricola; "PP Sheet" → chapa_plastica.
+  Se nenhum servir, use "generico" e diga em notes qual tipo faltou (a lista pode crescer).
 Categorias (`category` de cada produto e a lista `categories`): em português, curtas e claras, agrupando por tipo
 (ex.: "Chás de frutas", "Chai", "Infusões de ervas", "Colírios", "Cuidados com a pele"). NÃO use prefixos tipo "A."/"B.",
 nem inglês, nem parênteses com tradução. LEIA (e traduza) O NOME DE CADA PRODUTO e, quando a seção/categoria do catálogo
@@ -116,7 +136,7 @@ for vaga ou genérica, defina a categoria pelo nome do produto usando conhecimen
     "name": "...", "name_pt": "nome traduzido p/ português", "category": "...",
     "search_terms": "sinônimos e termos em português que o comprador digitaria", "description": "...",
     "price_min": 0.0, "price_max": 0.0, "price_unit": "kg | pc | m ...",
-    "moq": null, "hs_code": null, "packaging": null, "certifications": [], "source": "p. 4",
+    "moq": null, "hs_code": null, "packaging": null, "certifications": [], "source": "p. 4", "generic_image": "comprimido",
     "source_file": "só se houver mais de um PDF", "image": "preenchido pelo comando images",
     "specs": {"Material": "..."},
     "variants": [{"name": "...", "attributes": {"Size": "...", "Color": "..."}, "sku": null, "price": null, "unit": null}]
