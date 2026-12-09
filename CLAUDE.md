@@ -28,6 +28,9 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
   Dashboard de visitas: KPIs (inclui pessoas únicas por IP), gráfico de visitas por dia (páginas + pessoas/IP), funil visual do cadastro e donuts (aparelho, origem)
 - privacy.html – política de privacidade (/privacy, LGPD + DPDP); controlador Fpj Estacionamentos Ltda (nome fantasia Holding FPJ), CNPJ 22.451.134/0001-61
 - admin-orcamentos.html – time cria RFQs, vê cotações e conversa no chat (/admin-orcamentos, mesmo login do /admin)
+- assets/js/taxonomy.js – estrutura de categorias da vitrine: 11+ categorias-mãe (Medicamentos, Químicos industriais, Chás…)
+  e subcategorias padronizadas; a categoria do catálogo (`products.category`) é traduzida por regras; em Medicamentos a
+  subcategoria é a forma (`generic_image`). Menu, página de categorias, filtros (?grp=&sub=) e caminho do produto usam ela.
 - marketplace.html – vitrine pública B2B (/marketplace, português; endereços reais /marketplace/produto/<id>/<nome>, ver rewrite no vercel.json): busca, categorias, produto com cotação rápida, lista de cotação, vitrine do fornecedor
   (o comprador vê "Fornecedor IB-XXXX", nunca nome/contato: o meio de campo é da India Brasil)
   Imagem do produto (`imgFor`): com foto no catálogo, mostra a foto; sem foto, uma imagem GENÉRICA do tipo de produto
@@ -118,12 +121,22 @@ o nome de cada produto para português. Só depois defina a categoria. O comprad
   injetavel, colirio, spray_nasal, conta_gotas, xarope, pomada, capsula, comprimido, sache, fitoterapico, suplemento_po, embalagem_plastica, caixa, granulos_plasticos, corante, reagente, cristais, liquido_quimico, po_quimico, frasco_agricola, fertilizante_saco, cha_saquinho, cha_folhas, especiaria_moida, especiaria_inteira, sementes, graos, oleo_comestivel, mel, oleo_essencial, sabonete, maquiagem, creme_pote, frasco_cosmetico, fio_cone, roupa, tecido_rolo, couro, calcado, conexao_pvc, tubo_pvc, chapa_plastica, tela_plastica, vaso, mangueira, componente_eletronico, cabo_eletrico, maquina, peca_metal, generico.
   Ex.: "Cefixime 200mg Tablets" → comprimido; "Multiplex Liquid-N" (líquido) → frasco_agricola; "PP Sheet" → chapa_plastica.
   Se nenhum servir, use "generico" e diga em notes qual tipo faltou (a lista pode crescer).
-Categorias (`category` de cada produto e a lista `categories`): em português, curtas e claras, agrupando por tipo
-(ex.: "Chás de frutas", "Chai", "Infusões de ervas", "Colírios", "Cuidados com a pele"). NÃO use prefixos tipo "A."/"B.",
-nem inglês, nem parênteses com tradução. LEIA (e traduza) O NOME DE CADA PRODUTO e, quando a seção/categoria do catálogo
-for vaga ou genérica, defina a categoria pelo nome do produto usando conhecimento geral (ex.: "Chinese Dianhong Lily Pagoda",
-"Matcha", "Oolong", "Rooibos", "Sencha" são chás; "Dipirona" é medicamento). Nunca deixe uma categoria vaga em inglês como
-"Speciality". A vitrine junta essas categorias em categorias-mãe (ver marketplace.html: PARENTS/catParent).
+Categorias (`category` de cada produto e a lista `categories`): use os nomes da LISTA FIXA do marketplace
+(assets/js/taxonomy.js), em português, sem prefixos tipo "A."/"B.", sem inglês e sem parênteses com tradução.
+LEIA (e traduza) O NOME DE CADA PRODUTO e escolha pelo que o produto É, não pela seção do catálogo.
+- Medicamentos: a categoria é a FORMA – Comprimidos, Cápsulas, Injetáveis, Xaropes e suspensões, Colírios e oftálmicos,
+  Gotas orais e otológicas, Sprays e gotas nasais, Pomadas e cremes, Fitoterápicos e ayurvédicos (a classe – antibiótico,
+  cardiovascular… – vai em `search_terms`/`specs`, não na categoria).
+- Suplementos e nutracêuticos: "Saúde metabólica", "Saúde imunológica", "Saúde digestiva"…, "Proteínas vegetais", "Suplementos esportivos".
+- Chás e infusões: Chás de frutas e gelados, Chás aromatizados, Chai, Infusões de ervas, Chás especiais, Chás japoneses e chineses, Chás indianos clássicos.
+- Alimentos e especiarias: Especiarias inteiras, Especiarias moídas (ou outro tipo de alimento claro: "Grãos e cereais", "Óleos comestíveis"…).
+- Químicos industriais: Sais (sulfatos, cloretos, fosfatos, citratos), Ácidos, álcalis e conservantes, Reagentes de laboratório, Outros químicos.
+- Corantes e pigmentos: Corantes têxteis, Corantes alimentícios e oleorresinas, Pigmentos, Corantes especiais.
+- Plásticos e borracha: Masterbatch, Tubos e conexões, Chapas plásticas, Telas plásticas.
+- Agro: Fertilizantes e micronutrientes, Defensivos e adjuvantes.  - Embalagens: Embalagens (para chá, alimentos…).
+- Cosméticos e higiene: Cuidados com a pele, Cuidados com os cabelos, Banho e corpo, Higiene bucal…  - Casa e jardim: Vasos e jardinagem…
+Se o produto não couber em nenhuma, use um nome curto e claro em português e diga em `notes` que a lista precisa crescer
+(ex.: "Têxtil e vestuário", "Máquinas e equipamentos" já existem como categorias-mãe sem subcategorias fixas).
 ```json
 {
   "generated_by": "Claude <modelo>", "source_files": ["1-catalogue.pdf"],
