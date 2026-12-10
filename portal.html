@@ -414,17 +414,31 @@ a.row:hover{background:var(--chip)}
     $("ckEmail").textContent=email;
     msg($("vCheck"),"","");
     showForm("vCheck");
+    startResendCooldown(60); // o e-mail acabou de sair; segura o reenvio por 60s
   });
+
+  // Contador do botão "Resend": desabilita e mostra a contagem regressiva
+  var CK_LABEL="Resend confirmation email", ckTimer=null;
+  function startResendCooldown(secs){
+    var b=$("ckResend");if(!b)return;
+    clearInterval(ckTimer);var left=secs;
+    b.disabled=true;b.textContent="Resend available in "+left+"s";
+    ckTimer=setInterval(function(){
+      left--;
+      if(left<=0){clearInterval(ckTimer);ckTimer=null;b.disabled=false;b.textContent=CK_LABEL;}
+      else b.textContent="Resend available in "+left+"s";
+    },1000);
+  }
 
   // Reenviar o e-mail de confirmação (na tela "Confirm your email")
   $("ckResend").addEventListener("click",async function(){
     var box=$("vCheck"),em=$("ckEmail").textContent;msg(box,"","");
-    if(!em)return;
-    this.disabled=true;
+    if(!em||this.disabled)return;
+    this.disabled=true;this.textContent="Sending…";
     var r=await sb.auth.resend({type:"signup",email:em,options:{emailRedirectTo:PORTAL}});
-    this.disabled=false;
-    if(r.error)return msg(box,r.error.message,"");
+    if(r.error){this.disabled=false;this.textContent=CK_LABEL;return msg(box,r.error.message,"");}
     msg(box,"","Sent again. Please check your inbox and your spam or junk folder.");
+    startResendCooldown(60);
   });
 
   $("vForgot").addEventListener("submit",async function(ev){
