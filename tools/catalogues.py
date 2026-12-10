@@ -635,7 +635,13 @@ def slug(text):
 
 def cmd_sitemap():
     """Gera sitemap.xml (páginas públicas + produtos e vitrines publicados) para o Google."""
-    prods = call("GET", "/rest/v1/products?select=id,name,supplier_id,created_at&published=eq.true&order=created_at")
+    prods, page = [], 1000  # o Supabase devolve no máximo 1000 linhas por vez: busca em páginas
+    while True:
+        part = call("GET", "/rest/v1/products?select=id,name,supplier_id,created_at&published=eq.true"
+                    "&order=created_at,id&limit=%d&offset=%d" % (page, len(prods)))
+        prods += part
+        if len(part) < page:
+            break
     urls = [(SITE + "/", None), (SITE + "/register", None), (SITE + "/marketplace", None)]
     for sid in sorted({p["supplier_id"] for p in prods}):
         urls.append((SITE + "/marketplace/fornecedor/" + sid, None))
