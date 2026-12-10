@@ -350,7 +350,7 @@ a.row:hover{background:var(--chip)}
   var $=function(id){return document.getElementById(id);};
   var FORMS=["vSignin","vSignup","vForgot","vNewpass","vCheck","vNone"];
   var recovering=/type=recovery/.test(location.hash), me=null, suppliers=[], sup=null, chat=null, live=null;
-  var S={rfqs:[],inbox:{},products:[],dash:null,dashErr:false}; // dados do painel do fornecedor escolhido
+  var S={rfqs:[],inbox:{},products:[],edits:{},dash:null,dashErr:false}; // dados do painel do fornecedor escolhido
 
   // ---------- utilidades (elementos montados sem innerHTML: dados vêm de usuários) ----------
   function h(tag,attrs,kids){
@@ -502,9 +502,12 @@ a.row:hover{background:var(--chip)}
     var r=await sb.from("rfqs").select("*,products(image_path)").eq("supplier_id",sup.id).order("created_at",{ascending:false});
     if(r.error)throw r.error;
     var ib=await sb.rpc("supplier_inbox");
-    var pr=await sb.from("products").select("id,name,category,image_path,price_min,price_max,currency,price_unit,moq,description,code,variant_count,created_at").eq("supplier_id",sup.id).eq("published",true).order("name");
+    var pr=await sb.from("products").select("id,name,category,image_path,price_min,price_max,currency,price_unit,moq,description,specs,code,variant_count,created_at").eq("supplier_id",sup.id).eq("published",true).order("name");
     S.rfqs=r.data;S.inbox={};S.products=pr.error?[]:pr.data;
     (ib.error?[]:ib.data).forEach(function(x){S.inbox[x.rfq_id]=x;});
+    // Alterações pendentes de aprovação (para marcar os produtos). Ignora erro se a migração ainda não rodou.
+    var ed=await sb.from("product_edits").select("id,product_id,status,created_at").eq("supplier_id",sup.id).eq("status","pending");
+    S.edits={};(ed.error?[]:ed.data).forEach(function(x){S.edits[x.product_id]=x;});
     renderTop();
   }
   // Números da vitrine (precisam do docs/supplier-analytics.sql); em caso de erro o painel mostra só os pedidos
@@ -900,19 +903,116 @@ a.row:hover{background:var(--chip)}
     shell("#/products",[
       pageH("Products in showcase",S.products.length+" product"+(S.products.length===1?"":"s")+" live on the India Brazil marketplace. Figures for the last 30 days.",
         sup.status==="published"?h("a",{class:"btn btn-ghost btn-sm",href:"/marketplace/fornecedor/"+sup.id,target:"_blank",rel:"noopener"},"View my showcase ↗"):null),
-      S.products.length?h("div",{class:"card",style:"margin-bottom:16px"},[h("div",{class:"card-h"},[h("h2",null,"Listing quality: "+avg+"%"),h("a",{href:wa("Hello! I want to update my product details. Reference "+sup.reference),target:"_blank",rel:"noopener"},"Send updates on WhatsApp")]),
+      S.products.length?h("div",{class:"card",style:"margin-bottom:16px"},[h("div",{class:"card-h"},[h("h2",null,"Listing quality: "+avg+"%")]),
         h("div",{class:"meter"+(avg<75?" mid":"")},h("i",{style:"width:"+avg+"%"})),
-        h("p",{class:"hint"},"Complete listings (photo, reference price, minimum order and a clear description) receive more enquiries. Send missing details to our team and we update them for you.")]):null,
+        h("p",{class:"hint"},"Complete listings (photo, reference price, minimum order and a clear description) receive more enquiries. Use Edit to update a product — photo, price and details are reviewed by our team before they go live. You can delete a product at any time.")]):null,
       S.products.length?h("div",{class:"pgrid"},S.products.map(function(p){
-        var q=quality(p),x=st[p.id]||{};
+        var q=quality(p),x=st[p.id]||{},pend=S.edits[p.id];
         var price=p.price_min!=null||p.price_max!=null?money(p.price_min!=null?p.price_min:p.price_max,p.currency)+(p.price_unit?" / "+p.price_unit:""):null;
         return h("div",{class:"pc"},[
           h("a",{class:"ph",href:"/marketplace/produto/"+p.id,target:"_blank",rel:"noopener"},p.image_path?h("img",{src:IMG+p.image_path,alt:p.name,loading:"lazy"}):"📦"),
           h("div",{class:"bd"},[h("div",{class:"nm"},p.name),h("div",{class:"muted",style:"font-size:.84rem"},[p.category||"",price?" · "+price:" · no price"]),
-            q.miss.length?h("div",{style:"font-size:.8rem;color:#B45F00"},"Missing: "+q.miss.join(", ")):h("div",{style:"font-size:.8rem;color:var(--green)"},"✓ Complete listing"),
-            h("div",{class:"st3"},[h("div",null,[h("b",null,num(x.impressions||0)),"shown"]),h("div",null,[h("b",null,num(x.views||0)),"views"]),h("div",null,[h("b",null,num(x.rfqs||0)),"enquiries"])])])
+            pend?h("div",{style:"font-size:.8rem;color:#B45F00;font-weight:600"},"⏳ Change awaiting approval"):(q.miss.length?h("div",{style:"font-size:.8rem;color:#B45F00"},"Missing: "+q.miss.join(", ")):h("div",{style:"font-size:.8rem;color:var(--green)"},"✓ Complete listing")),
+            h("div",{class:"st3"},[h("div",null,[h("b",null,num(x.impressions||0)),"shown"]),h("div",null,[h("b",null,num(x.views||0)),"views"]),h("div",null,[h("b",null,num(x.rfqs||0)),"enquiries"])]),
+            h("div",{style:"display:flex;gap:.5rem;margin-top:.7rem"},[
+              h("a",{class:"btn btn-sm btn-ghost",href:"#/product/"+p.id+"/edit"},pend?"Edit again":"Edit"),
+              h("button",{class:"btn btn-sm btn-ghost",style:"color:#C62828;border-color:#f0c4c4",type:"button",onclick:function(){delProduct(p);}},"Delete")
+            ])])
         ]);
       })):h("div",{class:"card empty"},[h("div",{class:"big-ico"},"📦"),h("p",null,"No products live yet."),h("p",{style:"font-size:.9rem"},"Once our team processes and verifies your catalogue, your products appear here and on the marketplace."),h("a",{class:"btn",href:"#/catalogues"},"See catalogue status")])
+    ]);
+  }
+
+  // Excluir produto (direto, sem aprovação) — pede confirmação
+  async function delProduct(p){
+    if(!confirm("Delete “"+p.name+"”?\n\nThis removes the product from the marketplace immediately and cannot be undone."))return;
+    var r=await sb.rpc("delete_my_product",{p_product:p.id});
+    if(r.error)return fail(r.error);
+    toast("Product deleted.");
+    await loadData();route();
+  }
+
+  // ---------- Editar produto (vai para aprovação da equipe) ----------
+  async function viewProductEdit(id){
+    var p=S.products.filter(function(x){return x.id===id;})[0];
+    if(!p){await loadData();p=S.products.filter(function(x){return x.id===id;})[0];}
+    if(!p){location.hash="#/products";return;}
+    var pend=S.edits[p.id];
+    var CURS=["USD","INR","EUR","BRL"];
+    var photo=null; // File escolhido
+    var prev=h("div",{class:"ph",style:"width:120px;height:120px;border-radius:12px;overflow:hidden;background:var(--chip);display:grid;place-items:center"},
+      p.image_path?h("img",{src:IMG+p.image_path,alt:"",style:"width:100%;height:100%;object-fit:cover"}):"📦");
+    var file=h("input",{type:"file",accept:"image/jpeg,image/png,image/webp"});
+    file.addEventListener("change",function(){
+      photo=file.files[0]||null;if(!photo)return;
+      var u=URL.createObjectURL(photo);prev.textContent="";prev.appendChild(h("img",{src:u,alt:"",style:"width:100%;height:100%;object-fit:cover"}));
+    });
+    var fPmin=h("input",{type:"number",step:"any",min:"0",value:p.price_min!=null?p.price_min:""});
+    var fPmax=h("input",{type:"number",step:"any",min:"0",value:p.price_max!=null?p.price_max:""});
+    var fCur=sel("", CURS, p.currency||"USD");
+    var fUnit=h("input",{type:"text",value:p.price_unit||"",placeholder:"kg, pc, m…"});
+    var fMoq=h("input",{type:"text",value:p.moq||"",placeholder:"e.g. 500 pcs"});
+    var fDesc=h("textarea",{rows:"4"},p.description||"");
+    // Specs (atributos) em linhas chave/valor
+    var specWrap=h("div",{style:"display:grid;gap:.5rem"});
+    function specRow(k,v){
+      var kk=h("input",{type:"text",value:k||"",placeholder:"Attribute (e.g. Material)",style:"flex:1"});
+      var vv=h("input",{type:"text",value:v||"",placeholder:"Value (e.g. Cotton)",style:"flex:1"});
+      var del=h("button",{class:"btn btn-sm btn-ghost",type:"button",title:"Remove"},"✕");
+      var row=h("div",{style:"display:flex;gap:.4rem"},[kk,vv,del]);
+      del.addEventListener("click",function(){row.remove();});
+      row._get=function(){return [kk.value.trim(),vv.value.trim()];};
+      return row;
+    }
+    var specs0=p.specs&&typeof p.specs==="object"?p.specs:{};
+    Object.keys(specs0).forEach(function(k){if(k[0]!=="_")specWrap.appendChild(specRow(k,specs0[k]));});
+    var addSpec=h("button",{class:"btn btn-sm btn-ghost",type:"button"},"+ Add attribute");
+    addSpec.addEventListener("click",function(){specWrap.appendChild(specRow("",""));});
+
+    var form=h("form",null,[
+      h("div",{class:"field"},[h("label",null,"Photo"),h("div",{style:"display:flex;gap:14px;align-items:center;flex-wrap:wrap"},[prev,h("div",null,[file,h("p",{class:"hint"},"JPEG, PNG or WebP. Leave empty to keep the current photo.")])])]),
+      h("div",{class:"grid2"},[
+        h("div",{class:"field"},[h("label",null,"Minimum price"),fPmin]),
+        h("div",{class:"field"},[h("label",null,"Maximum price"),fPmax])
+      ]),
+      h("div",{class:"grid2"},[
+        h("div",{class:"field"},[h("label",null,"Currency"),fCur]),
+        h("div",{class:"field"},[h("label",null,"Price unit"),fUnit])
+      ]),
+      h("div",{class:"field"},[h("label",null,"Minimum order (MOQ)"),fMoq]),
+      h("div",{class:"field"},[h("label",null,"Description"),fDesc]),
+      h("div",{class:"field"},[h("label",null,"Attributes"),specWrap,h("div",{style:"margin-top:.5rem"},addSpec)]),
+      h("button",{class:"btn",type:"submit"},"Submit for approval"),
+      h("p",{class:"err",role:"alert"}),h("p",{class:"ok",role:"status"})
+    ]);
+    form.addEventListener("submit",async function(ev){
+      ev.preventDefault();msg(form);busy(form,true);
+      try{
+        var specs={};
+        // mantém atributos internos (começam com _) e aplica os editados
+        Object.keys(specs0).forEach(function(k){if(k[0]==="_")specs[k]=specs0[k];});
+        Array.prototype.forEach.call(specWrap.children,function(row){var kv=row._get();if(kv[0])specs[kv[0]]=kv[1];});
+        var changes={price_min:fPmin.value,price_max:fPmax.value,currency:fCur.value,price_unit:fUnit.value,moq:fMoq.value,description:fDesc.value,specs:specs};
+        var imgPath=null;
+        if(photo){
+          var ext=(photo.name.split(".").pop()||"jpg").toLowerCase();
+          imgPath="pending/"+sup.reference+"/"+p.id+"-"+Date.now()+"."+ext;
+          var up=await sb.storage.from("product-images").upload(imgPath,photo,{upsert:true,contentType:photo.type});
+          if(up.error)throw up.error;
+        }
+        var r=await sb.rpc("request_product_edit",{p_product:p.id,p_changes:changes,p_image:imgPath});
+        if(r.error)throw r.error;
+        busy(form,false);
+        toast("Sent for approval. Our team will review it.");
+        await loadData();location.hash="#/products";
+      }catch(e){busy(form,false);msg(form,(e&&e.message)||String(e));}
+    });
+
+    shell("#/products",[
+      pageH("Edit product",p.name,h("a",{class:"btn btn-ghost btn-sm",href:"#/products"},"← Back to products")),
+      pend?h("div",{class:"card",style:"margin-bottom:14px;border-color:#f0d9b0;background:#fff8ec"},h("p",{style:"margin:0;color:#8a5a00"},"⏳ This product already has a change awaiting approval. Submitting again replaces it.")):null,
+      h("div",{class:"card",style:"margin-bottom:14px"},h("p",{class:"hint",style:"margin:0"},"Changes to photo, price and details are reviewed by the India Brazil team before they appear on the marketplace. The product name and category are managed by our team.")),
+      h("div",{class:"card"},form)
     ]);
   }
 
@@ -942,31 +1042,123 @@ a.row:hover{background:var(--chip)}
         box.appendChild(h("ul",{style:"margin:0;padding-left:1.1rem"},x.missing_info.map(function(i){return h("li",null,i);})));
       }
     }else box.appendChild(h("p",{class:"muted",style:"margin:0"},"Our team reads every catalogue and organises your products for Brazilian buyers. You will see the result here."));
+
+    // Upload de catálogo (direto; a equipe processa depois)
+    var upFile=h("input",{type:"file",accept:".pdf,.xlsx,.xls,.pptx,.ppt,.jpg,.jpeg,.png"});
+    var upMsg=h("p",{class:"err",role:"alert"}),upOk=h("p",{class:"ok",role:"status"});
+    var upBtn=h("button",{class:"btn btn-sm",type:"button"},"Upload catalogue");
+    upBtn.addEventListener("click",async function(){
+      upMsg.textContent="";upOk.textContent="";
+      var f=upFile.files[0];if(!f){upMsg.textContent="Please choose a file first.";return;}
+      if(f.size>26214400){upMsg.textContent="This file is too large. The limit is 25 MB.";return;}
+      upBtn.disabled=true;upBtn.textContent="Uploading…";
+      try{
+        var clean=(f.name||"file").replace(/[^\w.\-]+/g,"_");
+        var path=s.reference+"/"+Date.now()+"-"+clean;
+        var up=await sb.storage.from(BUCKET).upload(path,f,{contentType:f.type||undefined,upsert:false});
+        if(up.error)throw up.error;
+        var r=await sb.rpc("add_my_catalogue_file",{p_path:path});
+        if(r.error)throw r.error;
+        sup.catalogue_files=(sup.catalogue_files||[]).concat([path]); // atualiza em memória
+        toast("Catalogue uploaded. Our team will process it.");
+        route();
+      }catch(e){upBtn.disabled=false;upBtn.textContent="Upload catalogue";upMsg.textContent=(e&&e.message)||String(e);}
+    });
+    var upBox=h("div",{style:"margin-top:14px;border-top:1px solid var(--line);padding-top:14px"},[
+      h("h3",{style:"margin:0 0 .4rem"},"Add a catalogue"),
+      h("p",{class:"hint",style:"margin:0 0 .6rem"},"PDF, Excel, PowerPoint or images (up to 25 MB). Our team reviews and processes it for the marketplace."),
+      upFile,h("div",{style:"margin-top:.6rem"},upBtn),upMsg,upOk
+    ]);
+
     shell("#/catalogues",[
-      pageH("Catalogues","The files you sent us and how our team is preparing them for the marketplace.",
-        h("a",{class:"btn btn-sm",href:wa("Hello! I want to send a new catalogue. Reference "+s.reference),target:"_blank",rel:"noopener"},"Send a new catalogue")),
-      h("div",{class:"grid2"},[h("div",{class:"card"},[h("h2",null,"Catalogues you sent"),files]),box])
+      pageH("Catalogues","The files you sent us and how our team is preparing them for the marketplace."),
+      h("div",{class:"grid2"},[h("div",{class:"card"},[h("h2",null,"Catalogues you sent"),files,upBox]),box])
     ]);
   }
 
   // ---------- Empresa ----------
-  function viewProfile(){
+  function viewProfile(edit){
     var s=sup;
     var fields=[s.company_name,s.business_type,s.city,s.state,s.iec,s.gstin,s.year_established,s.website,s.export_turnover,s.contact_name,s.designation,s.mobile,(s.categories||[]).length,(s.main_products||"").length,(s.certifications||[]).length];
     var done=fields.filter(function(v){return v!=null&&v!==""&&v!==0;}).length,score=Math.round(done*100/fields.length);
-    shell("#/profile",[
-      pageH("Company profile","What Brazilian buyers and our team know about your company.",
-        h("a",{class:"btn btn-ghost btn-sm",href:wa("Hello! I want to update my company profile. Reference "+s.reference),target:"_blank",rel:"noopener"},"Request a change")),
-      h("div",{class:"card",style:"margin-bottom:16px"},[h("div",{class:"card-h"},[h("h2",null,"Profile completeness: "+score+"%"),h("span",{class:"pill "+(REG[s.status]||["",""])[1]},(REG[s.status]||[s.status])[0])]),
-        h("div",{class:"meter"+(score<80?" mid":"")},h("i",{style:"width:"+score+"%"})),
-        h("p",{class:"hint"},"Buyers trust complete profiles: certifications, year established and export experience help you win enquiries. On the marketplace your company appears as “Supplier "+s.reference+"”; contact details are never shown to buyers.")]),
-      h("div",{class:"grid2"},[
-        h("div",{class:"card"},[h("h2",null,"Company"),dl([["Company",s.company_name],["Business type",s.business_type],["City / State",[s.city,s.state].filter(Boolean).join(", ")],["IEC",s.iec],["GSTIN",s.gstin],["Year established",s.year_established],["Website",s.website],["Export turnover",s.export_turnover],["Latin America experience",s.latam_experience]])]),
-        h("div",{class:"stack"},[
-          h("div",{class:"card"},[h("h2",null,"Contact"),dl([["Name",[s.contact_salutation,s.contact_name].filter(Boolean).join(" ")],["Designation",s.designation],["Email",s.email],["Mobile",(s.mobile||"")+(s.whatsapp?" (WhatsApp)":"")]])]),
-          h("div",{class:"card"},[h("h2",null,"Products"),dl([["Categories",s.categories],["Main products",s.main_products],["Certifications",s.certifications]])])
+    var head=h("div",{class:"card",style:"margin-bottom:16px"},[h("div",{class:"card-h"},[h("h2",null,"Profile completeness: "+score+"%"),h("span",{class:"pill "+(REG[s.status]||["",""])[1]},(REG[s.status]||[s.status])[0])]),
+      h("div",{class:"meter"+(score<80?" mid":"")},h("i",{style:"width:"+score+"%"})),
+      h("p",{class:"hint"},"Buyers trust complete profiles: certifications, year established and export experience help you win enquiries. On the marketplace your company appears as “Supplier "+s.reference+"”; contact details are never shown to buyers.")]);
+
+    if(!edit){
+      shell("#/profile",[
+        pageH("Company profile","What Brazilian buyers and our team know about your company.",
+          h("button",{class:"btn btn-sm",type:"button",onclick:function(){viewProfile(true);}},"Edit profile")),
+        head,
+        h("div",{class:"grid2"},[
+          h("div",{class:"card"},[h("h2",null,"Company"),dl([["Company",s.company_name],["Business type",s.business_type],["City / State",[s.city,s.state].filter(Boolean).join(", ")],["IEC",s.iec],["GSTIN",s.gstin],["Year established",s.year_established],["Website",s.website],["Export turnover",s.export_turnover],["Latin America experience",s.latam_experience]])]),
+          h("div",{class:"stack"},[
+            h("div",{class:"card"},[h("h2",null,"Contact"),dl([["Name",[s.contact_salutation,s.contact_name].filter(Boolean).join(" ")],["Designation",s.designation],["Email",s.email],["Mobile",(s.mobile||"")+(s.whatsapp?" (WhatsApp)":"")]])]),
+            h("div",{class:"card"},[h("h2",null,"Products"),dl([["Categories",s.categories],["Main products",s.main_products],["Certifications",s.certifications]])])
+          ])
         ])
-      ])
+      ]);
+      return;
+    }
+
+    // ---- modo edição (salva direto, sem aprovação) ----
+    function fld(label,input,hint){return h("div",{class:"field"},[h("label",null,label),input,hint?h("p",{class:"hint",style:"margin:.25rem 0 0"},hint):null]);}
+    var iCompany=h("input",{type:"text",value:s.company_name||"",required:true});
+    var iType=h("input",{type:"text",value:s.business_type||"",placeholder:"Manufacturer, Exporter…"});
+    var iCity=h("input",{type:"text",value:s.city||""});
+    var iState=h("input",{type:"text",value:s.state||""});
+    var iIec=h("input",{type:"text",value:s.iec||"",placeholder:"10 characters"});
+    var iGstin=h("input",{type:"text",value:s.gstin||""});
+    var iYear=h("input",{type:"number",value:s.year_established!=null?s.year_established:"",min:"1800",max:"2100"});
+    var iWeb=h("input",{type:"text",value:s.website||""});
+    var iTurn=h("input",{type:"text",value:s.export_turnover||""});
+    var iLatam=h("input",{type:"text",value:s.latam_experience||""});
+    var iName=h("input",{type:"text",value:s.contact_name||"",required:true});
+    var iDesig=h("input",{type:"text",value:s.designation||""});
+    var iMobile=h("input",{type:"text",value:s.mobile||"",placeholder:"+91…"});
+    var iMain=h("textarea",{rows:"3"},s.main_products||"");
+    var iCats=h("input",{type:"text",value:(s.categories||[]).join(", ")});
+    var iCerts=h("input",{type:"text",value:(s.certifications||[]).join(", ")});
+    function csv(v){return v.split(",").map(function(x){return x.trim();}).filter(Boolean);}
+
+    var form=h("form",null,[
+      h("div",{class:"grid2"},[fld("Company name",iCompany),fld("Business type",iType)]),
+      h("div",{class:"grid2"},[fld("City",iCity),fld("State",iState)]),
+      h("div",{class:"grid2"},[fld("IEC",iIec,"India importer-exporter code (10 characters)."),fld("GSTIN",iGstin)]),
+      h("div",{class:"grid2"},[fld("Year established",iYear),fld("Website",iWeb)]),
+      h("div",{class:"grid2"},[fld("Export turnover",iTurn),fld("Latin America experience",iLatam)]),
+      h("div",{class:"grid2"},[fld("Contact name",iName),fld("Designation",iDesig)]),
+      fld("Mobile",iMobile,"Format +<country code><number>, e.g. +91XXXXXXXXXX."),
+      fld("Main products",iMain),
+      fld("Categories",iCats,"Separate with commas."),
+      fld("Certifications",iCerts,"Separate with commas."),
+      h("div",{style:"display:flex;gap:.6rem;margin-top:.4rem"},[
+        h("button",{class:"btn",type:"submit"},"Save changes"),
+        h("button",{class:"btn btn-ghost",type:"button",onclick:function(){viewProfile(false);}},"Cancel")
+      ]),
+      h("p",{class:"err",role:"alert"}),h("p",{class:"ok",role:"status"})
+    ]);
+    form.addEventListener("submit",async function(ev){
+      ev.preventDefault();msg(form);busy(form,true);
+      var p={company_name:iCompany.value.trim(),business_type:iType.value.trim(),city:iCity.value.trim(),state:iState.value.trim(),
+        iec:iIec.value.trim(),gstin:iGstin.value.trim(),year_established:iYear.value,website:iWeb.value.trim(),
+        export_turnover:iTurn.value.trim(),latam_experience:iLatam.value.trim(),contact_name:iName.value.trim(),
+        designation:iDesig.value.trim(),mobile:iMobile.value.trim(),main_products:iMain.value.trim(),
+        categories:csv(iCats.value),certifications:csv(iCerts.value)};
+      var r=await sb.rpc("update_my_company",{p:p});
+      busy(form,false);
+      if(r.error)return msg(form,(r.error.message)||"Could not save.");
+      // atualiza em memória e volta para a visão
+      Object.keys(p).forEach(function(k){sup[k]=p[k];});
+      toast("Company profile updated.");
+      viewProfile(false);
+    });
+
+    shell("#/profile",[
+      pageH("Edit company profile","Changes here are saved directly — no team approval needed. Email and reference are managed by our team.",
+        h("button",{class:"btn btn-ghost btn-sm",type:"button",onclick:function(){viewProfile(false);}},"← Back")),
+      head,
+      h("div",{class:"card"},form)
     ]);
   }
 
@@ -1003,6 +1195,7 @@ a.row:hover{background:var(--chip)}
     stopChat();
     try{
       if((m=x.match(/^#\/enquiry\/([\w-]+)/)))return await viewEnquiry(m[1]);
+      if((m=x.match(/^#\/product\/([\w-]+)\/edit/)))return await viewProductEdit(m[1]);
       if(/^#\/enquiries/.test(x))return viewEnquiries(qs.get("f")||"");
       if(x==="#/messages")return viewMessages();
       if(/^#\/performance/.test(x))return await viewPerformance(+qs.get("d")||30);
