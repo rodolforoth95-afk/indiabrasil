@@ -251,6 +251,16 @@ aside hr{border:0;border-top:1px solid var(--line);margin:12px 0}
 .opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:.5rem}
 .opts button{font:inherit;font-size:.84rem;padding:.3rem .65rem;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer}
 .opts button[aria-pressed="true"]{border-color:var(--orange);background:var(--cream);font-weight:600}
+/* Opções com foto (cada variação com a sua imagem) */
+.vopts{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:.6rem;max-height:430px;overflow:auto;padding:2px}
+.vopts button{font:inherit;display:flex;flex-direction:column;gap:4px;padding:4px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);cursor:pointer;text-align:left}
+.vopts button img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:7px;background:var(--img);display:block}
+.vopts button span{font-size:.72rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vopts button:hover{border-color:var(--muted)}
+.vopts button.cur{box-shadow:0 0 0 2px var(--navy) inset}
+.vopts button[aria-pressed="true"]{border-color:var(--orange);background:var(--cream)}
+.vopts button[aria-pressed="true"] span{font-weight:600}
+.gallery .vcap{font-size:.84rem;margin:.55rem .2rem 0;color:var(--ink)}
 .side .box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
 .side h3{font-size:1rem}
 .qq{border:2px solid var(--orange)!important;box-shadow:0 10px 26px rgba(255,145,0,.12)}
@@ -754,7 +764,10 @@ footer p{margin:.4rem 0 0}
     if(!r.data){seo("Produto não encontrado | India Brasil","",BASE);v.appendChild(h("div",{class:"empty"},["Produto não encontrado ou fora do ar. ",h("a",{href:BASE},"Ver o marketplace")]));return;}
     var p=r.data,sups=await suppliers([p.supplier_id]),s=sups[p.supplier_id]||{},pt=priceText(p),im=imgFor(p);
     var specs=p.specs||{},vars=p.variants||[],tiers=specs._tiers||[],tg=tags(p);
-    var opts=vars.map(function(x){return (x.attributes&&(x.attributes.Cor||x.attributes.Color||x.attributes.Opção))||x.name;}).filter(Boolean);
+    var optOf=function(x){return (x.attributes&&(x.attributes.Cor||x.attributes.Color||x.attributes.Opção))||x.name;};
+    var opts=vars.map(optOf).filter(Boolean);
+    var vpics=vars.filter(function(x){return x.image&&optOf(x);});   // variações com foto própria
+    if(!p.image_path&&vpics.length)im={src:IMG+vpics[0].image,illus:false};
     var sizes=specs.Tamanhos||(vars[0]&&vars[0].attributes&&(vars[0].attributes.Tamanhos||vars[0].attributes.Size));
     var desc=(p.description||pname(p))+" Fabricante indiano"+(s.verified?" verificado":"")+". Peça orçamento sem custo na India Brasil.";
     var ld={"@context":"https://schema.org","@type":"Product",name:pname(p),description:p.description||pname(p),sku:p.code||undefined,category:p.category||undefined,
@@ -765,7 +778,17 @@ footer p{margin:.4rem 0 0}
 
     // Opções escolhidas pelo comprador vão para os detalhes do pedido
     var chosen=[];
-    var optBox=opts.length?h("div",{class:"opts"},opts.slice(0,40).map(function(o){var b=h("button",{type:"button","aria-pressed":"false",onclick:function(){var i=chosen.indexOf(o);if(i>-1)chosen.splice(i,1);else chosen.push(o);b.setAttribute("aria-pressed",i<0?"true":"false");}},o);return b;})):null;
+    function pick(o,b){var i=chosen.indexOf(o);if(i>-1)chosen.splice(i,1);else chosen.push(o);b.setAttribute("aria-pressed",i<0?"true":"false");}
+    var mainImg=null,vcap=null,curSrc=im.src;
+    function show(src,cap,b){   // troca a foto grande pela da variação escolhida
+      if(!mainImg)return;curSrc=src;mainImg.src=src;mainImg.alt=cap;vcap.textContent=cap;vcap.hidden=false;
+      [].forEach.call(b.parentNode.children,function(x){x.classList.toggle("cur",x===b);});
+      // no celular a foto grande fica fora da tela: abre ampliada
+      var r=mainImg.getBoundingClientRect();if(r.bottom<60||r.top>innerHeight-60)zoom(src);
+    }
+    var optBox=vpics.length?h("div",{class:"vopts"},vpics.map(function(x){var o=optOf(x),src=IMG+x.image,b=h("button",{type:"button","aria-pressed":"false",title:o,
+        onclick:function(){pick(o,b);show(src,o,b);}},[h("img",{src:src,alt:o,loading:"lazy"}),h("span",null,o)]);return b;}))
+      :opts.length?h("div",{class:"opts"},opts.slice(0,40).map(function(o){var b=h("button",{type:"button","aria-pressed":"false",onclick:function(){pick(o,b);}},o);return b;})):null;
 
     // Faixas de preço por quantidade (estilo Alibaba) + estimativa ao digitar a quantidade
     var tierEls=tiers.map(function(t){return h("div",null,[h("b",null,money(t[2],p.currency)),h("span",null,num(t[0])+(t[1]?"–"+num(t[1]):"+")+" "+(p.price_unit||""))]);});
@@ -804,8 +827,9 @@ footer p{margin:.4rem 0 0}
 
     v.appendChild(h("div",{class:"crumbs"},[h("a",{href:BASE},"Marketplace")," › ",p.category?h("a",{href:BASE+"/busca?grp="+catParent(p.category).k},catParent(p.category).label):"Produtos",p.category?[" › ",h("a",{href:BASE+"/busca?grp="+catParent(p.category).k+"&sub="+TAXONOMY.subOf(p).k},TAXONOMY.subOf(p).label)]:null," › ",pname(p)]));
     var img=im.src?h("img",{src:im.src,alt:p.name}):im.placeholder?placeholderEl(im.cat,im.group):null;
+    if(im.src)mainImg=img;vcap=h("p",{class:"vcap",hidden:true});
     v.appendChild(h("div",{class:"pd"},[
-      h("div",{class:"gallery"},[h("div",{class:"main"+(im.src&&!im.generic?"":" nozoom"),onclick:function(){if(im.src&&!im.generic)zoom(im.src);}},img),
+      h("div",{class:"gallery"},[h("div",{class:"main"+(im.src&&!im.generic?"":" nozoom"),onclick:function(){if(im.src&&!im.generic)zoom(curSrc);}},img),vpics.length?vcap:null,
         im.illus?h("div",{class:"illus-note"},[h("b",null,"Imagem ilustrativa"),h("span",null,im.generic?"Este item ainda não tem foto no catálogo — mostramos uma imagem genérica do tipo de produto ("+im.label+"). Peça a foto real do produto ao pedir o orçamento.":"Este item ainda não tem foto no catálogo. Peça a foto real do produto ao pedir o orçamento.")])
         :(specs._credit?h("p",{class:"credit"},["Foto: ",specs._credit_url?h("a",{href:specs._credit_url,target:"_blank",rel:"noopener"},specs._credit):specs._credit]):null)]),
       h("div",{class:"pinfo"},[
@@ -822,7 +846,7 @@ footer p{margin:.4rem 0 0}
             h("dt",null,"Preço"),h("dd",null,pt?"Referência FOB Índia, em "+(p.currency||"USD"):"Sob consulta"),
             h("dt",null,"Origem"),h("dd",null,(s.state?s.state+", ":"")+"Índia"+(p.code?" · código "+p.code:""))
           ]),
-          optBox?h("div",{style:"margin-top:.9rem"},[h("b",null,"Escolha as opções ("+opts.length+")"),h("div",{class:"muted",style:"font-size:.82rem"},"Selecione as que interessam: elas entram no seu pedido."),optBox]):null
+          optBox?h("div",{style:"margin-top:.9rem"},[h("b",null,(vpics.length?"Escolha os modelos (":"Escolha as opções (")+(vpics.length||opts.length)+")"),h("div",{class:"muted",style:"font-size:.82rem"},vpics.length?"Clique na foto para ver maior e marcar: os modelos marcados entram no seu pedido.":"Selecione as que interessam: elas entram no seu pedido."),optBox]):null
         ]),
         p.description?h("p",{style:"font-size:1rem"},p.description):null
       ]),
