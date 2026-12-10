@@ -315,6 +315,17 @@ a.row:hover{background:var(--chip)}
         <p class="err" role="alert"></p>
       </form>
 
+      <!-- Confirme o e-mail (depois de criar a conta) -->
+      <div id="vCheck" style="padding:30px 32px" hidden>
+        <div style="font-size:2.6rem;line-height:1;margin-bottom:.3rem" aria-hidden="true">✉️</div>
+        <h1>Confirm your email</h1>
+        <p class="muted">We have sent a confirmation link to <b id="ckEmail"></b>. Please open that email and click the link to verify your account. Once confirmed, you can enter your Supplier Centre.</p>
+        <p class="muted" style="font-size:.9rem">Can't find it? Please check your spam or junk folder — the email may take a minute to arrive.</p>
+        <button class="btn" type="button" id="ckResend">Resend confirmation email</button>
+        <p class="ok" role="status"></p><p class="err" role="alert"></p>
+        <div class="alt"><button class="link" type="button" data-go="vSignin">Back to sign in</button></div>
+      </div>
+
       <!-- Sem cadastro com este e-mail -->
       <div id="vNone" style="padding:30px 32px" hidden></div>
     </div>
@@ -337,7 +348,7 @@ a.row:hover{background:var(--chip)}
   // Sessão guardada separada da do /admin e da do comprador
   var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{storageKey:"ib-portal-auth"}});
   var $=function(id){return document.getElementById(id);};
-  var FORMS=["vSignin","vSignup","vForgot","vNewpass","vNone"];
+  var FORMS=["vSignin","vSignup","vForgot","vNewpass","vCheck","vNone"];
   var recovering=/type=recovery/.test(location.hash), me=null, suppliers=[], sup=null, chat=null, live=null;
   var S={rfqs:[],inbox:{},products:[],dash:null,dashErr:false}; // dados do painel do fornecedor escolhido
 
@@ -394,11 +405,26 @@ a.row:hover{background:var(--chip)}
     if(!strong($("suPass").value))return msg(f,"Password must have at least 10 characters.");
     if($("suPass").value!==$("suPass2").value)return msg(f,"Passwords do not match.");
     busy(f,true);
-    var r=await sb.auth.signUp({email:$("suEmail").value.trim().toLowerCase(),password:$("suPass").value,options:{emailRedirectTo:PORTAL}});
+    var email=$("suEmail").value.trim().toLowerCase();
+    var r=await sb.auth.signUp({email:email,password:$("suPass").value,options:{emailRedirectTo:PORTAL}});
     busy(f,false);
     if(r.error)return msg(f,r.error.code==="weak_password"?"Please choose a stronger password.":r.error.message);
-    $("suPass").value=$("suPass2").value="";
-    msg(f,"","Almost done! We sent a confirmation link to your email. Open it to activate your account, then sign in.");
+    // Limpa os campos e mostra uma tela clara de "confirme o e-mail" (em vez de deixar o formulário na tela)
+    $("suEmail").value=$("suPass").value=$("suPass2").value="";
+    $("ckEmail").textContent=email;
+    msg($("vCheck"),"","");
+    showForm("vCheck");
+  });
+
+  // Reenviar o e-mail de confirmação (na tela "Confirm your email")
+  $("ckResend").addEventListener("click",async function(){
+    var box=$("vCheck"),em=$("ckEmail").textContent;msg(box,"","");
+    if(!em)return;
+    this.disabled=true;
+    var r=await sb.auth.resend({type:"signup",email:em,options:{emailRedirectTo:PORTAL}});
+    this.disabled=false;
+    if(r.error)return msg(box,r.error.message,"");
+    msg(box,"","Sent again. Please check your inbox and your spam or junk folder.");
   });
 
   $("vForgot").addEventListener("submit",async function(ev){
