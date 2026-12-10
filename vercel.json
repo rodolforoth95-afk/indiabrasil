@@ -79,7 +79,7 @@
   "rewrites": [
     {
       "source": "/marketplace/:path*",
-      "destination": "/marketplace.html"
+      "destination": "/marketplace"
     }
   ]
 }
