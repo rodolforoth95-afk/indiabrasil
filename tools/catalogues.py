@@ -498,7 +498,9 @@ def cmd_images(ref):
       usa esse arquivo (recortado por image_crop, se houver; reduzido para no máximo 1600 px);
     - senão, a página do catálogo indicada em source ("p. N", com source_file se houver mais de um PDF),
       renderizada em alta resolução e recortada por image_crop = [x, y, largura, altura] em frações
-      da página (no produto ou no resumo inteiro); sem image_crop, vai a página inteira."""
+      da página (no produto ou no resumo inteiro); sem image_crop, vai a página inteira.
+    Variações (products[].variants[]) com image_file, ou com source "p. N" + image_crop, ganham foto
+    própria do mesmo jeito, gravada em variants[].image (o marketplace mostra como opções com foto)."""
     row = call("GET", "/rest/v1/catalogue_summaries?reference=eq." + urllib.parse.quote(ref) + "&select=summary")
     if not row:
         sys.exit("Sem resumo salvo para " + ref)
@@ -522,14 +524,17 @@ def cmd_images(ref):
                         "--cropOffset", str(int(y * h)), str(int(x * w)), src, "--out", local], capture_output=True, check=True)
 
     sent, done, missing = 0, {}, []
-    for prod in summary.get("products", []):
-        img = prod.get("image_file")
+
+    def photo(item, fallback_crop=None):
+        """Gera e envia a foto de um produto ou de uma variação; devolve o caminho no bucket (ou None)."""
+        nonlocal sent
+        img = item.get("image_file")
         if img:
             src = os.path.normpath(os.path.join(folder, img))
             if not src.startswith(folder + os.sep) or not os.path.exists(src):
                 missing.append(img)
-                continue
-            crop = prod.get("image_crop")
+                return None
+            crop = item.get("image_crop")
             name = "%s%s.jpg" % (os.path.splitext(os.path.basename(src))[0][:40], crop_tag(crop))
             local = os.path.join(out, re.sub(r"[^\w.\-]+", "_", name))
             if crop:
@@ -541,10 +546,10 @@ def cmd_images(ref):
             if max(int(v) for v in re.findall(r"pixel(?:Width|Height): (\d+)", dims)) > 1600:
                 subprocess.run(["sips", "-Z", "1600", local], capture_output=True, check=True)  # só reduz, nunca amplia
         else:
-            m = re.match(r"\s*p\.?\s*(\d+)", prod.get("source") or "", re.I)
+            m = re.match(r"\s*p\.?\s*(\d+)", item.get("source") or "", re.I)
             if not m or not pdfs:
-                continue
-            pdf = prod.get("source_file") or pdfs[0]
+                return None
+            pdf = item.get("source_file") or pdfs[0]
             hd = os.path.join(folder, "pages-hd-" + pdf[:-4])
             if not os.path.isdir(hd):
                 os.makedirs(hd)
@@ -552,8 +557,8 @@ def cmd_images(ref):
                                 os.path.join(folder, pdf), hd, "2000"], capture_output=True, check=True)
             page = os.path.join(hd, "p%03d.jpg" % int(m.group(1)))
             if not os.path.exists(page):
-                continue
-            crop = prod.get("image_crop") or summary.get("image_crop")
+                return None
+            crop = item.get("image_crop") or fallback_crop
             name = "%s-p%03d%s.jpg" % (pdf[:-4][:40], int(m.group(1)), crop_tag(crop))
             local = os.path.join(out, re.sub(r"[^\w.\-]+", "_", name))
             if crop:
@@ -566,10 +571,26 @@ def cmd_images(ref):
                  headers={"Content-Type": "image/jpeg", "x-upsert": "true"}, data=open(local, "rb").read())
             done[dest] = 1
             sent += 1
-        prod["image"] = dest
+        return dest
+
+    nvar = 0
+    for prod in summary.get("products", []):
+        dest = photo(prod, summary.get("image_crop"))
+        if dest:
+            prod["image"] = dest
+        # Variações com foto própria: image_file, ou source "p. N" + image_crop (sem recorte não gera,
+        # para não repetir a página inteira em cada variação)
+        for var in prod.get("variants") or []:
+            if not (var.get("image_file") or (var.get("source") and var.get("image_crop"))):
+                continue
+            vdest = photo(dict(var, source_file=var.get("source_file") or prod.get("source_file")))
+            if vdest:
+                var["image"] = vdest
+                nvar += 1
     call("PATCH", "/rest/v1/catalogue_summaries?reference=eq." + urllib.parse.quote(ref),
          {"summary": summary, "updated_at": utcnow()}, {"Prefer": "return=minimal"})
-    print("%s: %d imagens enviadas, %d produtos com foto" % (ref, sent, sum(1 for p in summary.get("products", []) if p.get("image"))))
+    print("%s: %d imagens enviadas, %d produtos com foto, %d variações com foto" % (
+        ref, sent, sum(1 for p in summary.get("products", []) if p.get("image")), nvar))
     for img in missing:
         print("  aviso: image_file não encontrado: " + img)
 
