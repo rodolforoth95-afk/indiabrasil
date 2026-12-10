@@ -9,11 +9,21 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
 - admin.html – área do administrador (/admin): login Supabase Auth, só para quem está em `public.admins`.
   Abas no topo: Cadastros (fornecedores), Visitas (landing/register, tabela site_visits), Marketplace
   (#/marketplace, atividade dos compradores: acessos, buscas, produtos, cotações, pedidos, conversas, IP,
-  país e cidade – lê marketplace_events + rfqs origin='marketplace' + rfq_messages + buyers, tudo no cliente) e Orçamentos
+  país e cidade – lê marketplace_events + rfqs origin='marketplace' + rfq_messages + buyers, tudo no cliente), Aprovações
+  (#/aprovacoes, fila das alterações de produto que os fornecedores enviam pelo portal: mostra atual→proposto e foto nova,
+  Aprovar = apply_product_edit, Recusar = reject_product_edit; badge laranja com a contagem pendente) e Orçamentos
 - portal.html – "Supplier Centre" do fornecedor (/portal, em inglês), no mesmo padrão da conta do comprador:
   menu lateral, painel com números, enquiries (RFQs) com espaço de cotação e chat, mensagens, desempenho na vitrine
   (impressões, visualizações, funil, origem), produtos com qualidade do anúncio, catálogos, empresa e segurança.
+  Autoatendimento (docs/supplier-editing.sql): o fornecedor edita o produto (foto, preço, MOQ, descrição, atributos) em
+  #/product/<id>/edit → vira pedido pendente (request_product_edit) que a equipe aprova no /admin antes de ir à vitrine;
+  excluir produto é direto (delete_my_product); subir catálogo é direto (upload no bucket catalogues/<reference>/ + add_my_catalogue_file);
+  editar os dados da empresa é direto, sem aprovação (update_my_company). Produto: nome/categoria/tradução continuam com a equipe.
   Sem autenticador de dois fatores (removido; no banco has_2fa() sempre devolve true). Números: rpc supplier_dashboard / supplier_inbox
+- docs/supplier-editing.sql – autoatendimento do fornecedor com aprovação: tabela `product_edits` (pedidos pendentes),
+  funções `request_product_edit` / `delete_my_product` / `update_my_company` / `add_my_catalogue_file` (fornecedor) e
+  `apply_product_edit` / `reject_product_edit` (admin), RLS e policies de storage (foto proposta em product-images/pending/<reference>/,
+  catálogo em catalogues/<reference>/). O dono roda no Supabase. Base para a aba Aprovações do /admin.
 - docs/supplier-analytics.sql – rastreamento do marketplace por fornecedor (`marketplace_events.supplier_id` por trigger,
   `product_ids` para impressões, origem/UTM/aparelho) e funções `supplier_dashboard(p_supplier,p_days)` e `supplier_inbox()`.
   Base para o impulsionamento pago no futuro (o portal já mostra o cartão "Boost your products – coming soon")

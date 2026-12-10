@@ -126,7 +126,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
 <body>
 <header><div class="in">
   <a href="/admin"><img src="/assets/logo/india-brazil-logo-white.svg" alt="India Brazil"></a>
-  <div class="who" id="who" hidden><a href="#" style="color:#fff;font-weight:600;text-decoration:none">Cadastros</a><a href="#/visitas" style="color:#fff;font-weight:600;text-decoration:none">Visitas</a><a href="#/marketplace" style="color:#fff;font-weight:600;text-decoration:none">Marketplace</a><a href="/admin-orcamentos" style="color:#fff;font-weight:600;text-decoration:none">Orçamentos</a><span id="whoEmail"></span><button class="btn btn-ghost btn-sm" id="logout" type="button">Sair</button></div>
+  <div class="who" id="who" hidden><a href="#" style="color:#fff;font-weight:600;text-decoration:none">Cadastros</a><a href="#/visitas" style="color:#fff;font-weight:600;text-decoration:none">Visitas</a><a href="#/marketplace" style="color:#fff;font-weight:600;text-decoration:none">Marketplace</a><a href="#/aprovacoes" style="color:#fff;font-weight:600;text-decoration:none">Aprovações<span id="apBadge" class="apbadge" hidden></span></a><a href="/admin-orcamentos" style="color:#fff;font-weight:600;text-decoration:none">Orçamentos</a><span id="whoEmail"></span><button class="btn btn-ghost btn-sm" id="logout" type="button">Sair</button></div>
 </div></header>
 
 <main>
@@ -207,7 +207,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       $("loginErr").textContent="Este usuário não é administrador.";return;
     }
     $("whoEmail").textContent=s.user.email;$("who").hidden=false;
-    await load();route();
+    await load();route();refreshApprovalBadge();
   }
 
   // --- Lista ---
@@ -708,12 +708,102 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     md.appendChild(h("div",{class:"card",style:"padding:14px"},[h("h3",null,"Últimas atividades"+(act.length>actL.length?" (120 mais recentes de "+act.length+")":"")),tbl]));
   }
 
+  // --- Aprovações: alterações de produto que os fornecedores enviaram ---
+  var AP_LABEL={price_min:"Preço mínimo",price_max:"Preço máximo",currency:"Moeda",price_unit:"Unidade",moq:"Pedido mínimo (MOQ)",description:"Descrição",specs:"Atributos"};
+  function apVal(key,v){
+    if(v==null||v==="")return h("span",{class:"muted"},"—");
+    if(key==="specs"&&typeof v==="object"){
+      var ks=Object.keys(v).filter(function(k){return k[0]!=="_";});
+      if(!ks.length)return h("span",{class:"muted"},"—");
+      return h("ul",{style:"margin:0;padding-left:1.1rem"},ks.map(function(k){return h("li",null,k+": "+v[k]);}));
+    }
+    if(key==="price_min"||key==="price_max")return txt0(money(Number(v),null));
+    return txt0(String(v));
+  }
+  function txt0(s){return document.createTextNode(s==null?"":s);}
+  async function refreshApprovalBadge(){
+    var b=$("apBadge");if(!b)return;
+    var r=await sb.from("product_edits").select("id",{count:"exact",head:true}).eq("status","pending");
+    var n=r.error?0:(r.count||0);
+    if(n>0){b.textContent=String(n);b.hidden=false;b.setAttribute("style","display:inline-block;margin-left:6px;min-width:18px;padding:0 5px;border-radius:9px;background:#FF9100;color:#0F1A3D;font-size:.72rem;font-weight:800;text-align:center;line-height:18px");}
+    else{b.hidden=true;}
+  }
+  async function renderApprovals(){
+    var d=$("detail");d.textContent="";show("detail");
+    d.appendChild(h("div",{class:"head"},[h("div",null,[h("h1",null,"Aprovações"),h("p",{class:"muted",style:"margin:.3rem 0 0"},"Alterações de produto enviadas pelos fornecedores no portal. Nada aparece na vitrine até você aprovar.")])]));
+    d.appendChild(h("div",{class:"bar"},[h("a",{class:"btn btn-ghost btn-sm",href:"#"},"← Cadastros")]));
+    var wrap=h("div");d.appendChild(wrap);
+    wrap.appendChild(h("div",{class:"card"},h("p",{class:"muted"},"Carregando…")));
+    var r=await sb.from("product_edits").select("id,product_id,changes,image_path,created_at,products(name,category,image_path),suppliers(reference,company_name)").eq("status","pending").order("created_at",{ascending:true});
+    wrap.textContent="";
+    if(r.error){wrap.appendChild(h("div",{class:"card empty"},/product_edits|relation|schema cache/.test(r.error.message||"")?"A migração ainda não rodou. Rode docs/supplier-editing.sql no Supabase (SQL Editor → Run).":"Erro: "+r.error.message));return;}
+    var rows=r.data||[];
+    if(!rows.length){wrap.appendChild(h("div",{class:"card empty"},"Nenhuma alteração aguardando aprovação. 🎉"));refreshApprovalBadge();return;}
+    rows.forEach(function(e){
+      var p=e.products||{},sup=e.suppliers||{},c=e.changes||{};
+      var keys=Object.keys(AP_LABEL).filter(function(k){return Object.prototype.hasOwnProperty.call(c,k);});
+      var diff=h("table",{class:"ap-diff",style:"width:100%;border-collapse:collapse;margin-top:.4rem"},
+        [h("tr",null,[h("th",{style:"text-align:left;padding:.3rem .5rem;border-bottom:1px solid #e6e9f0;font-size:.78rem;color:#667"},"Campo"),
+          h("th",{style:"text-align:left;padding:.3rem .5rem;border-bottom:1px solid #e6e9f0;font-size:.78rem;color:#667"},"Atual"),
+          h("th",{style:"text-align:left;padding:.3rem .5rem;border-bottom:1px solid #e6e9f0;font-size:.78rem;color:#667"},"Proposto")])]
+        .concat(keys.map(function(k){return h("tr",null,[
+          h("td",{style:"padding:.35rem .5rem;vertical-align:top;font-weight:600"},AP_LABEL[k]),
+          h("td",{style:"padding:.35rem .5rem;vertical-align:top;color:#889"},apVal(k,p[k])),
+          h("td",{style:"padding:.35rem .5rem;vertical-align:top"},apVal(k,c[k]))
+        ]);})));
+      var photos=null;
+      if(e.image_path){
+        photos=h("div",{style:"display:flex;gap:16px;align-items:flex-start;margin-top:.6rem"},[
+          h("div",null,[h("div",{style:"font-size:.78rem;color:#667;margin-bottom:.2rem"},"Foto atual"),
+            p.image_path?h("img",{src:PIMG+p.image_path,style:"width:110px;height:110px;object-fit:cover;border-radius:10px;border:1px solid #e6e9f0"}):h("div",{class:"muted"},"—")]),
+          h("div",null,[h("div",{style:"font-size:.78rem;color:#667;margin-bottom:.2rem"},"Foto proposta"),
+            h("img",{src:PIMG+e.image_path,style:"width:110px;height:110px;object-fit:cover;border-radius:10px;border:2px solid #FF9100"})])
+        ]);
+      }
+      var err=h("p",{class:"err",style:"color:#C62828;margin:.4rem 0 0"});
+      var approve=h("button",{class:"btn btn-sm",type:"button"},"Aprovar e publicar");
+      var reject=h("button",{class:"btn btn-sm btn-ghost",type:"button",style:"color:#C62828;border-color:#f0c4c4"},"Recusar");
+      approve.addEventListener("click",async function(){
+        if(!confirm("Aprovar esta alteração? Ela vai para a vitrine imediatamente."))return;
+        approve.disabled=true;reject.disabled=true;err.textContent="";
+        var x=await sb.rpc("apply_product_edit",{p_edit:e.id});
+        if(x.error){approve.disabled=false;reject.disabled=false;err.textContent="Erro: "+x.error.message;return;}
+        card.remove();afterAction(wrap);
+      });
+      reject.addEventListener("click",async function(){
+        var note=prompt("Motivo da recusa (o fornecedor vê isto; opcional):","");
+        if(note===null)return;
+        approve.disabled=true;reject.disabled=true;err.textContent="";
+        var x=await sb.rpc("reject_product_edit",{p_edit:e.id,p_note:note||null});
+        if(x.error){approve.disabled=false;reject.disabled=false;err.textContent="Erro: "+x.error.message;return;}
+        card.remove();afterAction(wrap);
+      });
+      var card=h("div",{class:"card",style:"margin-bottom:14px"},[
+        h("div",{class:"head",style:"align-items:baseline"},[
+          h("div",null,[h("h2",{style:"margin:0"},p.name||"(produto)"),
+            h("p",{class:"muted",style:"margin:.2rem 0 0;font-size:.85rem"},[(sup.reference||"")+(sup.company_name?" · "+sup.company_name:""),p.category?" · "+p.category:""," · enviado "+date(e.created_at)])]),
+        ]),
+        keys.length?diff:h("p",{class:"muted",style:"margin:.4rem 0 0"},"Sem mudança de texto; só a foto."),
+        photos,
+        h("div",{style:"display:flex;gap:.6rem;margin-top:.8rem"},[approve,reject]),
+        err
+      ]);
+      wrap.appendChild(card);
+    });
+    refreshApprovalBadge();
+  }
+  function afterAction(wrap){
+    if(!wrap.querySelector(".card"))wrap.appendChild(h("div",{class:"card empty"},"Nenhuma alteração aguardando aprovação. 🎉"));
+    refreshApprovalBadge();
+  }
+
   // --- Rotas: #/visitas, #/marketplace, #/IB-XXXX abre o detalhe ---
   function route(){
     var m=location.hash.match(/^#\/(.+)$/);
     var vm=location.hash.match(/^#\/visitante\/(.+)$/);
     if(location.hash==="#/visitas")renderVisits().catch(fail);
     else if(location.hash==="#/marketplace")renderMarket().catch(fail);
+    else if(location.hash==="#/aprovacoes")renderApprovals().catch(fail);
     else if(vm)renderVisitor(decodeURIComponent(vm[1])).catch(fail);
     else if(m)renderDetail(decodeURIComponent(m[1])).catch(fail);
     else{show("list");renderList();}
