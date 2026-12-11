@@ -150,7 +150,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       <div><b>Fornecedor por e-mail</b> <span class="muted">— cria um cadastro não verificado só com e-mail + catálogo, pronto para processar e publicar.</span></div>
       <div class="field"><label for="aeEmail">E-mail do fornecedor</label><input id="aeEmail" type="email" autocomplete="off" required placeholder="nome@empresa.com"></div>
       <div class="field"><label for="aeCompany">Empresa (opcional)</label><input id="aeCompany" type="text" autocomplete="off" placeholder="Nome da empresa, se souber"></div>
-      <div class="field"><label for="aeFiles">Catálogo (PDF, Excel, PPT ou imagem)</label><input id="aeFiles" type="file" multiple accept=".pdf,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.eml"></div>
+      <div class="field"><label for="aeFiles">Catálogo — PDF, Excel, PPT, imagem ou o próprio e-mail (.eml)</label><input id="aeFiles" type="file" multiple accept=".pdf,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.eml"><small class="muted">Para anexar o e-mail: no Gmail, abra a mensagem → menu ⋮ → “Baixar mensagem” (gera um .eml). A IA lê o texto do e-mail e os anexos.</small></div>
       <div class="field"><label for="aeLink">Link do catálogo (opcional)</label><input id="aeLink" type="url" autocomplete="off" placeholder="https://… (Google Drive, Dropbox, site)"></div>
       <div style="display:flex;gap:10px;align-items:center"><button class="btn btn-sm" id="aeSubmit" type="submit">Criar cadastro</button><span id="aeMsg" class="muted" role="status"></span></div>
     </form>
