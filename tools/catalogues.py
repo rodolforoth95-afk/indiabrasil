@@ -405,6 +405,75 @@ def cmd_pending():
         print("%s  %s  %s  (%s)" % (r["reference"], r["created_at"][:10], r["company_name"], what))
 
 
+def _strip_html(s):
+    s = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", s)
+    s = re.sub(r"(?i)<br\s*/?>", "\n", s)
+    s = re.sub(r"(?i)</p\s*>", "\n", s)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = html.unescape(s)
+    return re.sub(r"[ \t]+\n", "\n", re.sub(r"\n{3,}", "\n\n", s)).strip()
+
+
+def write_text_sidecar(dest):
+    """Gera um .txt ao lado de planilhas/apresentações (para a leitura da IA)."""
+    ext = dest.lower().rsplit(".", 1)[-1]
+    try:
+        text = xlsx_to_text(dest) if ext == "xlsx" else pptx_to_text(dest) if ext == "pptx" else None
+    except Exception as e:
+        print("  aviso: não consegui converter para texto (%s)" % e)
+        text = None
+    if text is not None:
+        with open(dest + ".txt", "w", encoding="utf-8") as f:
+            f.write(text)
+        print("  texto: " + os.path.relpath(dest + ".txt", ROOT))
+
+
+def explode_eml(path, folder):
+    """Abre um e-mail (.eml): grava o corpo como texto e extrai os anexos na mesma
+    pasta (PDF/imagem seguem para render/images; planilha/apresentação ganham .txt)."""
+    import email
+    from email import policy
+    with open(path, "rb") as f:
+        msg = email.message_from_binary_file(f, policy=policy.default)
+    base = os.path.basename(path)
+    lines = []
+    for hk in ("From", "To", "Cc", "Subject", "Date"):
+        if msg[hk]:
+            lines.append(hk + ": " + str(msg[hk]).strip())
+    lines.append("")
+    try:
+        body = msg.get_body(preferencelist=("plain", "html"))
+    except Exception:
+        body = None
+    if body is not None:
+        try:
+            content = body.get_content()
+        except Exception:
+            content = ""
+        if body.get_content_type() == "text/html":
+            content = _strip_html(content)
+        lines.append(content)
+    txt_path = path + ".txt"
+    with open(txt_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines).strip() + "\n")
+    print("  corpo do e-mail: " + os.path.relpath(txt_path, ROOT))
+    n = 0
+    for att in msg.iter_attachments():
+        payload = att.get_payload(decode=True)
+        if payload is None:
+            continue
+        n += 1
+        fn = att.get_filename() or ("anexo-%d" % n)
+        safe = re.sub(r"[^\w.\-]+", "_", fn)[-80:] or ("anexo-%d" % n)
+        dest = os.path.join(folder, base + "__" + safe)
+        with open(dest, "wb") as f:
+            f.write(payload)
+        print("  anexo: " + os.path.relpath(dest, ROOT))
+        write_text_sidecar(dest)
+    if not n:
+        print("  (o e-mail não tinha anexos — só o corpo)")
+
+
 def cmd_download(ref):
     s = supplier(ref)
     folder = os.path.join(OUT, ref)
@@ -417,32 +486,26 @@ def cmd_download(ref):
         with open(dest, "wb") as f:
             f.write(data)
         print("baixado: " + os.path.relpath(dest, ROOT))
-        ext = dest.lower().rsplit(".", 1)[-1]
-        try:
-            text = xlsx_to_text(dest) if ext == "xlsx" else pptx_to_text(dest) if ext == "pptx" else None
-        except Exception as e:  # arquivo corrompido ou formato inesperado
-            print("  aviso: não consegui converter para texto (%s)" % e)
-            text = None
-        if text is not None:
-            with open(dest + ".txt", "w", encoding="utf-8") as f:
-                f.write(text)
-            print("  texto: " + os.path.relpath(dest + ".txt", ROOT))
+        if dest.lower().endswith(".eml"):
+            try:
+                explode_eml(dest, folder)
+            except Exception as e:  # e-mail malformado
+                print("  aviso: não consegui abrir o e-mail (%s)" % e)
+        else:
+            write_text_sidecar(dest)
     if s["catalogue_link"]:
         print("link do catálogo: " + s["catalogue_link"])
         existing = len(s["catalogue_files"] or [])
         dest = fetch_link(s["catalogue_link"], folder, existing + 1)
         if dest:
             print("  baixado do link: " + os.path.relpath(dest, ROOT))
-            ext = dest.lower().rsplit(".", 1)[-1]
-            try:
-                text = xlsx_to_text(dest) if ext == "xlsx" else pptx_to_text(dest) if ext == "pptx" else None
-            except Exception as e:
-                print("  aviso: não consegui converter para texto (%s)" % e)
-                text = None
-            if text is not None:
-                with open(dest + ".txt", "w", encoding="utf-8") as f:
-                    f.write(text)
-                print("  texto: " + os.path.relpath(dest + ".txt", ROOT))
+            if dest.lower().endswith(".eml"):
+                try:
+                    explode_eml(dest, folder)
+                except Exception as e:
+                    print("  aviso: não consegui abrir o e-mail (%s)" % e)
+            else:
+                write_text_sidecar(dest)
 
 
 def utcnow():
