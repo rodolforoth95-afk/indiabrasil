@@ -196,3 +196,18 @@ drop policy if exists "admins upload catalogues" on storage.objects;
 create policy "admins upload catalogues"
   on storage.objects for insert to authenticated
   with check (bucket_id = 'catalogues' and public.is_admin());
+
+-- 6) O bucket catalogues passa a aceitar e-mail (.eml) ----------------------------
+-- Assim o time pode anexar o próprio e-mail enviado; tools/catalogues.py lê o corpo
+-- do e-mail e extrai os anexos (PDF/planilha/imagem) para processar como sempre.
+update storage.buckets
+   set allowed_mime_types = array[
+     'application/pdf',
+     'application/vnd.ms-excel',
+     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+     'application/vnd.ms-powerpoint',
+     'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+     'image/jpeg', 'image/png',
+     'message/rfc822'
+   ]
+ where id = 'catalogues';

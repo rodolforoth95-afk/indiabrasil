@@ -150,7 +150,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       <div><b>Fornecedor por e-mail</b> <span class="muted">— cria um cadastro não verificado só com e-mail + catálogo, pronto para processar e publicar.</span></div>
       <div class="field"><label for="aeEmail">E-mail do fornecedor</label><input id="aeEmail" type="email" autocomplete="off" required placeholder="nome@empresa.com"></div>
       <div class="field"><label for="aeCompany">Empresa (opcional)</label><input id="aeCompany" type="text" autocomplete="off" placeholder="Nome da empresa, se souber"></div>
-      <div class="field"><label for="aeFiles">Catálogo (PDF, Excel, PPT ou imagem)</label><input id="aeFiles" type="file" multiple accept=".pdf,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png"></div>
+      <div class="field"><label for="aeFiles">Catálogo (PDF, Excel, PPT ou imagem)</label><input id="aeFiles" type="file" multiple accept=".pdf,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.eml"></div>
       <div class="field"><label for="aeLink">Link do catálogo (opcional)</label><input id="aeLink" type="url" autocomplete="off" placeholder="https://… (Google Drive, Dropbox, site)"></div>
       <div style="display:flex;gap:10px;align-items:center"><button class="btn btn-sm" id="aeSubmit" type="submit">Criar cadastro</button><span id="aeMsg" class="muted" role="status"></span></div>
     </form>
@@ -307,7 +307,8 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       for(var k=0;k<fl.length;k++){
         say("Enviando catálogo "+(k+1)+" de "+fl.length+"…","");
         var path=ref+"/"+(k+1)+"-"+safe(fl[k].name);
-        var up=await sb.storage.from(BUCKET).upload(path,fl[k],{upsert:false,contentType:fl[k].type||undefined});
+        var ct=fl[k].type||(/\.eml$/i.test(fl[k].name)?"message/rfc822":undefined);
+        var up=await sb.storage.from(BUCKET).upload(path,fl[k],{upsert:false,contentType:ct});
         if(up.error)throw up.error;
         paths.push(path);
       }
