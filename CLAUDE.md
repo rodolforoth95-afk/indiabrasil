@@ -5,11 +5,16 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
 
 ## Estrutura
 - index.html – landing page para fornecedores indianos (em inglês)
-- register.html – cadastro em 4 etapas, grava no Supabase (tabela `suppliers`, bucket `catalogues`)
+- register.html – cadastro em 4 etapas, grava no Supabase via rpc `register_supplier` (tabela `suppliers`, bucket `catalogues`).
+  Fornecedor que se cadastra nasce `verified=true`. Se já existir um fornecedor NÃO verificado com o mesmo e-mail
+  (criado pela equipe por e-mail), o cadastro se junta a ele – mantém o mesmo IB-XXXX e os produtos já publicados – e vira verificado.
 - admin.html – área do administrador (/admin): login Supabase Auth, só para quem está em `public.admins`.
   Abas no topo: Cadastros (fornecedores), Visitas (landing/register, tabela site_visits), Marketplace
   (#/marketplace, atividade dos compradores: acessos, buscas, produtos, cotações, pedidos, conversas, IP,
-  país e cidade – lê marketplace_events + rfqs origin='marketplace' + rfq_messages + buyers, tudo no cliente) e Orçamentos
+  país e cidade – lê marketplace_events + rfqs origin='marketplace' + rfq_messages + buyers, tudo no cliente) e Orçamentos.
+  Em Cadastros, "＋ Adicionar por e-mail" (rpc `create_email_supplier`) cria um fornecedor só com e-mail + catálogo: vira um
+  cadastro real com IB-XXXX próprio, NÃO verificado (`source='email'`, selo laranja "Não verificado"), que a equipe processa
+  com IA e publica como qualquer outro. Vira verificado quando o fornecedor se cadastra sozinho com o mesmo e-mail (docs/email-suppliers.sql).
 - portal.html – "Supplier Centre" do fornecedor (/portal, em inglês), no mesmo padrão da conta do comprador:
   menu lateral, painel com números, enquiries (RFQs) com espaço de cotação e chat, mensagens, desempenho na vitrine
   (impressões, visualizações, funil, origem), produtos com qualidade do anúncio, catálogos, empresa e segurança.
@@ -62,6 +67,10 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
 - docs/supabase-setup.sql – schema do banco (não é servido no site)
 - docs/admin-setup.sql – admins, regras de acesso do /admin e tabela `catalogue_summaries`
 - docs/marketplace-setup.sql – `products`, vitrine `marketplace_suppliers`, `publish_catalogue()`, compradores com conta, anexos (`rfq-files`)
+- docs/email-suppliers.sql – fornecedor "não verificado" cadastrado por e-mail: colunas `suppliers.verified`/`source`, iec/contact_name/mobile
+  opcionais, `marketplace_suppliers.verified` passa a usar `verified` real (fornecedor por e-mail publicado NÃO mostra selo "Verificado"),
+  funções `create_email_supplier` (admin cria o stub) e `register_supplier` (cadastro do site, junta no stub de mesmo e-mail e verifica),
+  policy de storage para o admin subir catálogo. O dono roda no Supabase ANTES do deploy (o register.html passa a chamar register_supplier)
 - docs/portal-setup.sql – portal: `my_supplier_ids()`, `has_2fa()`, tabelas `buyers`, `rfqs`, `rfq_quotes`, `rfq_messages`
 - vercel.json – configuração da hospedagem (cleanUrls: /register)
 

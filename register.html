@@ -545,15 +545,17 @@ footer{text-align:center;color:var(--muted);font-size:.85rem;padding:0 1rem 2rem
         progress("Done",100); finish(data); return;
       }
       if(!sb)throw new Error("Database library failed to load.");
-      // Caminhos do catálogo definidos antes de subir (a chave pública só pode INSERIR, não UPDATE,
-      // então os caminhos precisam ir junto no cadastro).
+      // Caminhos do catálogo definidos antes de subir (o upload é melhor-esforço, feito depois).
       var paths=files.map(function(f,i){return data.reference+"/"+(i+1)+"-"+safe(f.name);});
       data.catalogue_files=paths;
-      // 1) Salva o cadastro PRIMEIRO. Assim o lead nunca se perde, mesmo se o upload falhar,
-      //    e nenhum catálogo fica "órfão" no bucket quando a gravação é recusada.
+      // 1) Salva o cadastro PRIMEIRO (via register_supplier). Assim o lead nunca se perde, mesmo se
+      //    o upload falhar, e nenhum catálogo fica "órfão" quando a gravação é recusada. Se já houver
+      //    um fornecedor NÃO verificado com este e-mail (cadastrado por e-mail pela equipe), o cadastro
+      //    se junta a ele e vira verificado — e a referência canônica (IB-XXXX dele) volta aqui.
       progress("Saving your registration…",15);
-      var ins=await sb.from("suppliers").insert(data);
-      if(ins.error){console.error("insert",ins.error);throw new Error(saveMsg(ins.error));}
+      var ins=await sb.rpc("register_supplier",{p:data});
+      if(ins.error){console.error("register",ins.error);throw new Error(saveMsg(ins.error));}
+      if(ins.data)data.reference=ins.data;
       // 2) Sobe os catálogos (melhor esforço — o cadastro já está salvo).
       var failed=0;
       for(var i=0;i<files.length;i++){

@@ -144,7 +144,16 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       <input id="q" type="search" placeholder="Buscar empresa, referência, cidade…" aria-label="Buscar">
       <select id="fStatus" aria-label="Filtrar por status"><option value="">Todos os status</option></select>
       <select id="fSum" aria-label="Filtrar por resumo"><option value="">Com e sem resumo</option><option value="yes">Com resumo</option><option value="no">Sem resumo</option></select>
+      <button class="btn btn-sm" id="addEmailBtn" type="button" style="margin-left:auto">＋ Adicionar por e-mail</button>
     </div>
+    <form id="addEmailForm" class="card" hidden style="margin-bottom:16px;display:grid;gap:10px">
+      <div><b>Fornecedor por e-mail</b> <span class="muted">— cria um cadastro não verificado só com e-mail + catálogo, pronto para processar e publicar.</span></div>
+      <div class="field"><label for="aeEmail">E-mail do fornecedor</label><input id="aeEmail" type="email" autocomplete="off" required placeholder="nome@empresa.com"></div>
+      <div class="field"><label for="aeCompany">Empresa (opcional)</label><input id="aeCompany" type="text" autocomplete="off" placeholder="Nome da empresa, se souber"></div>
+      <div class="field"><label for="aeFiles">Catálogo (PDF, Excel, PPT ou imagem)</label><input id="aeFiles" type="file" multiple accept=".pdf,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png"></div>
+      <div class="field"><label for="aeLink">Link do catálogo (opcional)</label><input id="aeLink" type="url" autocomplete="off" placeholder="https://… (Google Drive, Dropbox, site)"></div>
+      <div style="display:flex;gap:10px;align-items:center"><button class="btn btn-sm" id="aeSubmit" type="submit">Criar cadastro</button><span id="aeMsg" class="muted" role="status"></span></div>
+    </form>
     <div class="card scroll" style="padding:0">
       <table class="tbl"><thead><tr><th>Data</th><th>Referência</th><th>Empresa</th><th>Local</th><th>Status</th><th>Catálogo</th><th>Resumo</th></tr></thead><tbody id="rows"></tbody></table>
       <div class="empty" id="noRows" hidden>Nenhum cadastro encontrado.</div>
@@ -212,7 +221,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
 
   // --- Lista ---
   async function load(){
-    var r=await sb.from("suppliers").select("id,reference,created_at,status,company_name,city,state,catalogue_files,catalogue_link,catalogue_summaries(supplier_id),catalogue_jobs(status,requested_at,error)").order("created_at",{ascending:false});
+    var r=await sb.from("suppliers").select("id,reference,created_at,status,verified,source,company_name,city,state,catalogue_files,catalogue_link,catalogue_summaries(supplier_id),catalogue_jobs(status,requested_at,error)").order("created_at",{ascending:false});
     if(r.error)return fail(r.error);
     all=r.data;
   }
@@ -269,7 +278,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       var n=(s.catalogue_files||[]).length;
       var cat=n?n+" arquivo"+(n>1?"s":""):s.catalogue_link?"Link":"–";
       tb.appendChild(h("tr",{class:"link",tabindex:"0",onclick:function(){location.hash="#/"+s.reference;},onkeydown:function(e){if(e.key==="Enter")location.hash="#/"+s.reference;}},[
-        h("td",null,date(s.created_at)),h("td",{class:"mono"},s.reference),h("td",null,h("b",null,s.company_name)),
+        h("td",null,date(s.created_at)),h("td",{class:"mono"},s.reference),h("td",null,[h("b",null,s.company_name),s.verified?null:h("span",{class:"pill",style:"margin-left:.4rem;background:rgba(255,145,0,.16);color:#8a5000",title:"Cadastrado por e-mail — ainda não se registrou"},"Não verificado")]),
         h("td",null,txt([s.city,s.state].filter(Boolean).join(", "))),h("td",null,h("span",{class:"pill"+(s.status==="published"?" ok":"")},STATUS[s.status]||s.status)),
         h("td",null,cat),h("td",null,h("div",{class:"ai"},[jobPill(one(s.catalogue_jobs))||(hasSum(s)?h("span",{class:"pill ok"},"Pronto"):hasCat(s)?h("span",{class:"pill"},"Pendente"):"–"),
           hasCat(s)&&!hasSum(s)&&!jobPill(one(s.catalogue_jobs))?aiButton(s,null,renderList):null]))
@@ -278,6 +287,37 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     $("noRows").hidden=rows.length>0;
   }
   ["q","fStatus","fSum"].forEach(function(id){$(id).addEventListener("input",renderList);});
+
+  // --- Adicionar fornecedor por e-mail (não verificado) ---
+  function safe(n){return n.normalize("NFKD").replace(/[^\w.\-]+/g,"_").slice(-80);}
+  $("addEmailBtn").addEventListener("click",function(){var f=$("addEmailForm");f.hidden=!f.hidden;if(!f.hidden)$("aeEmail").focus();});
+  $("addEmailForm").addEventListener("submit",async function(ev){
+    ev.preventDefault();
+    var email=$("aeEmail").value.trim().toLowerCase(),company=$("aeCompany").value.trim(),link=$("aeLink").value.trim(),fl=$("aeFiles").files;
+    var btn=$("aeSubmit"),msg=$("aeMsg");
+    var say=function(t,c){msg.textContent=t;msg.style.color=c==="err"?"#b42318":c==="ok"?"#0B7A55":"";};
+    say("","");
+    if(!email||email.indexOf("@")<1)return say("Informe um e-mail válido.","err");
+    for(var i=0;i<fl.length;i++)if(fl[i].size>26214400)return say("Cada arquivo deve ter no máximo 25 MB.","err");
+    btn.disabled=true;say("Criando…","");
+    try{
+      var r=await sb.rpc("create_email_supplier",{p_email:email,p_company:company||null,p_link:link||null});
+      if(r.error)throw r.error;
+      var ref=r.data.reference,id=r.data.id,paths=[];
+      for(var k=0;k<fl.length;k++){
+        say("Enviando catálogo "+(k+1)+" de "+fl.length+"…","");
+        var path=ref+"/"+(k+1)+"-"+safe(fl[k].name);
+        var up=await sb.storage.from(BUCKET).upload(path,fl[k],{upsert:false,contentType:fl[k].type||undefined});
+        if(up.error)throw up.error;
+        paths.push(path);
+      }
+      if(paths.length){var u=await sb.from("suppliers").update({catalogue_files:paths}).eq("id",id);if(u.error)throw u.error;}
+      say("Criado: "+ref+" (não verificado).","ok");
+      ev.target.reset();await load();renderList();
+      setTimeout(function(){$("addEmailForm").hidden=true;say("","");},2000);
+    }catch(e){console.error(e);say("Não foi possível criar: "+((e&&e.message)||e),"err");}
+    finally{btn.disabled=false;}
+  });
 
   // --- Detalhe ---
   async function renderDetail(ref){
@@ -301,7 +341,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
 
     d.appendChild(h("a",{href:"#",class:"btn btn-ghost btn-sm back"},"← Todos os cadastros"));
     d.appendChild(h("div",{class:"head"},[
-      h("div",null,[h("h1",null,s.company_name),h("div",{class:"muted"},[h("span",{class:"mono"},s.reference)," · cadastrado em "+date(s.created_at)])]),
+      h("div",null,[h("h1",null,s.company_name),h("div",{class:"muted"},[h("span",{class:"mono"},s.reference)," · cadastrado em "+date(s.created_at)," · ",h("span",{style:"font-weight:700;color:"+(s.verified?"#0B7A55":"#8a5000")},s.verified?"✓ Verificado":"Não verificado"),s.source==="email"?" (por e-mail)":""])]),
       h("div",null,[h("label",null,"Status"),st])
     ]));
 
