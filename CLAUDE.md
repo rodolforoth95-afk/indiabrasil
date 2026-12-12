@@ -74,6 +74,12 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
   policy de storage para o admin subir catálogo e o bucket `catalogues` passa a aceitar `message/rfc822` (.eml).
   O dono roda no Supabase ANTES do deploy (o register.html passa a chamar register_supplier)
 - docs/portal-setup.sql – portal: `my_supplier_ids()`, `has_2fa()`, tabelas `buyers`, `rfqs`, `rfq_quotes`, `rfq_messages`
+- api/supplier.js + docs/api-fornecedores.md – API HTTP para um agente externo (ex.: agente de WhatsApp) cadastrar e
+  consultar fornecedores. `POST /api/supplier` cria o cadastro reusando a RPC `register_supplier` (gera IB-XXXX, junta
+  no stub de e-mail e verifica); `GET /api/supplier?id=IB-XXXX | ?phone=+91... | ?email=...` valida e devolve dados,
+  nº de produtos (publicados/total), catálogos e se já tem resumo. Usa a service_role SÓ no servidor (env da Vercel),
+  nunca no site. Protegida por `SUPPLIER_API_KEY` (header `Authorization: Bearer`) e, opcional, `SUPPLIER_API_ALLOWED_IPS`;
+  precisa de `SUPABASE_SECRET_KEY` nas variáveis da Vercel (falha fechada com 503 se faltar). Doc completa em docs/api-fornecedores.md
 - vercel.json – configuração da hospedagem (cleanUrls: /register)
 
 ## Regras
