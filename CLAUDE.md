@@ -80,6 +80,11 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
   nº de produtos (publicados/total), catálogos e se já tem resumo. Usa a service_role SÓ no servidor (env da Vercel),
   nunca no site. Protegida por `SUPPLIER_API_KEY` (header `Authorization: Bearer`) e, opcional, `SUPPLIER_API_ALLOWED_IPS`;
   precisa de `SUPABASE_SECRET_KEY` nas variáveis da Vercel (falha fechada com 503 se faltar). Doc completa em docs/api-fornecedores.md
+- api/catalogue.js – `POST /api/catalogue`: o agente envia o ARQUIVO do catálogo (PDF/Excel/PPT/imagem/.eml) de um
+  fornecedor já cadastrado (IB-XXXX). Sobe para o bucket `catalogues` e anexa o caminho em `suppliers.catalogue_files`
+  (mesmo fluxo da equipe). Modo A: arquivo em base64 (até ~4 MB, limite de corpo da Vercel); Modo B: devolve uma
+  `upload_url` assinada de uso único para o agente dar PUT direto no Supabase (até 25 MB). Mesma proteção da /api/supplier
+  (chave + IP); reusa as variáveis já configuradas. Não precisa rodar SQL (usa o bucket e as colunas que já existem)
 - vercel.json – configuração da hospedagem (cleanUrls: /register)
 
 ## Regras

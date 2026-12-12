@@ -87,9 +87,9 @@ cadastro completo (e o `IB-XXXX` sai igual ao do site).
 | `catalogue_link` | string | Não | URL de um catálogo (Drive/Dropbox/link direto) para a equipe processar depois. |
 | `reference` | string | Não | Normalmente deixe em branco — a API gera o `IB-XXXX`. |
 
-> **Catálogo em arquivo:** nesta versão a API aceita **link** (`catalogue_link`). Enviar o arquivo
-> em si (PDF/planilha) pela API fica para uma próxima versão — por ora o agente manda o link, ou a
-> equipe anexa o arquivo/e-mail no `/admin` como já faz hoje.
+> **Catálogo:** por **link** público (Drive/Dropbox) → campo `catalogue_link` aqui. Para enviar o
+> **arquivo em si** (ex.: um PDF que o fornecedor mandou no WhatsApp), use o endpoint
+> **`POST /api/catalogue`** (seção 5) depois de ter o `IB-XXXX`.
 
 ### Exemplo
 
@@ -203,7 +203,60 @@ Campos úteis para o agente:
 
 ---
 
-## 5. Notas para quem monta o agente
+## 5. `POST /api/catalogue` — enviar o arquivo do catálogo
+
+Para quando o fornecedor manda um **arquivo** (PDF, Excel, PowerPoint, imagem ou `.eml`) — por
+exemplo um PDF recebido no WhatsApp. O arquivo vai para o mesmo lugar dos outros catálogos (bucket
+`catalogues`) e entra no fluxo normal da equipe (download → resumo pela IA → publicar). O fornecedor
+**já precisa existir** (tenha o `IB-XXXX` do `POST /api/supplier` antes).
+
+Tipos aceitos: `.pdf`, `.xls`, `.xlsx`, `.ppt`, `.pptx`, `.jpg`, `.png`, `.eml`.
+
+### Modo A — arquivo pequeno (até ~4 MB): manda em base64
+Uma única chamada; a API sobe e confirma.
+```json
+{ "reference": "IB-7K3QPA", "filename": "catalogo.pdf", "content_base64": "<bytes do PDF em base64>" }
+```
+Resposta `201`:
+```json
+{ "ok": true, "uploaded": true, "reference": "IB-7K3QPA", "path": "IB-7K3QPA/1733-catalogo.pdf", "size": 834512 }
+```
+
+### Modo B — qualquer tamanho (até 25 MB): URL de upload assinada
+Evita o limite de corpo da Vercel (~4,5 MB). **Não** mande `content_base64`:
+```json
+{ "reference": "IB-7K3QPA", "filename": "catalogo.pdf" }
+```
+Resposta `200`:
+```json
+{
+  "ok": true, "uploaded": false, "reference": "IB-7K3QPA",
+  "path": "IB-7K3QPA/1733-catalogo.pdf",
+  "upload_url": "https://fwlgkmtttaelntnibifd.supabase.co/storage/v1/object/upload/sign/catalogues/IB-7K3QPA/1733-catalogo.pdf?token=...",
+  "upload_method": "PUT",
+  "upload_headers": { "Content-Type": "application/pdf" }
+}
+```
+Aí o agente faz um **`PUT` na `upload_url`** com o arquivo no corpo e o header `Content-Type` indicado.
+A URL é de **uso único** e expira. (Não precisa de `Authorization` no PUT — o token já está na URL.)
+
+```bash
+# exemplo do modo B
+curl -X PUT "<upload_url>" \
+  -H "Content-Type: application/pdf" \
+  --data-binary @catalogo.pdf
+```
+
+**Erros:** `404 supplier_not_found` (IB-XXXX não existe); `422 unsupported_type` (extensão/tipo não
+aceito — inclua a extensão no `filename`); `413 file_too_large_inline` (base64 acima de ~4 MB → use o
+modo B); `502 upload_failed` / `sign_failed`.
+
+> Dá para enviar **vários** catálogos: é só chamar de novo para o mesmo `IB-XXXX` (cada arquivo vira
+> um caminho em `catalogue_files`).
+
+---
+
+## 6. Notas para quem monta o agente
 
 - Trate a `SUPPLIER_API_KEY` como segredo: guarde-a nas variáveis/segredos do agente, nunca em texto da conversa.
 - Fluxo sugerido no WhatsApp:
