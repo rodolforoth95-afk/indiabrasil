@@ -4,7 +4,9 @@ API HTTP para um agente externo (ex.: o agente de WhatsApp) **cadastrar forneced
 **consultar/validar** fornecedores existentes, sem passar pelo site.
 
 - Código: [`api/supplier.js`](../api/supplier.js) (função serverless da Vercel, mesmo modelo de `api/v.js` / `api/m.js`).
-- Base URL (produção): `https://indiabrazil.com.br/api/supplier`
+- Base URL (produção): `https://www.indiabrazil.com.br/api/supplier`
+  — **use sempre com `www`**. O domínio sem `www` (`indiabrazil.com.br`) faz um redirect `308` para o
+  `www`, e muitos clientes HTTP descartam o cabeçalho `Authorization` nesse pulo (resultando em `401`).
 - Formato: JSON em tudo (request e resposta). Cada chamada é independente (stateless).
 - Reaproveita a RPC `register_supplier` do banco: o cadastro feito pela API é **idêntico** ao do
   site — gera um `IB-XXXX` e, se já existir um fornecedor **não verificado** com o mesmo e-mail
@@ -92,7 +94,7 @@ cadastro completo (e o `IB-XXXX` sai igual ao do site).
 ### Exemplo
 
 ```bash
-curl -X POST https://indiabrazil.com.br/api/supplier \
+curl -X POST https://www.indiabrazil.com.br/api/supplier \
   -H "Authorization: Bearer SUA_CHAVE_DA_API" \
   -H "Content-Type: application/json" \
   -d '{
@@ -137,7 +139,7 @@ Busca um fornecedor por **um** destes parâmetros (nesta ordem de preferência):
 ### Exemplo
 
 ```bash
-curl "https://indiabrazil.com.br/api/supplier?id=IB-7K3QPA" \
+curl "https://www.indiabrazil.com.br/api/supplier?id=IB-7K3QPA" \
   -H "Authorization: Bearer SUA_CHAVE_DA_API"
 ```
 
