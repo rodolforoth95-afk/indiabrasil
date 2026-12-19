@@ -144,6 +144,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       <input id="q" type="search" placeholder="Buscar empresa, referência, cidade…" aria-label="Buscar">
       <select id="fStatus" aria-label="Filtrar por status"><option value="">Todos os status</option></select>
       <select id="fSum" aria-label="Filtrar por resumo"><option value="">Com e sem resumo</option><option value="yes">Com resumo</option><option value="no">Sem resumo</option></select>
+      <select id="fOrig" aria-label="Filtrar por origem"><option value="">Todas as origens</option><option value="site">Site</option><option value="whatsapp">WhatsApp</option><option value="email">E-mail</option></select>
       <button class="btn btn-sm" id="addEmailBtn" type="button" style="margin-left:auto">＋ Adicionar por e-mail</button>
     </div>
     <form id="addEmailForm" class="card" hidden style="margin-bottom:16px;display:grid;gap:10px">
@@ -154,8 +155,9 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       <div class="field"><label for="aeLink">Link do catálogo (opcional)</label><input id="aeLink" type="url" autocomplete="off" placeholder="https://… (Google Drive, Dropbox, site)"></div>
       <div style="display:flex;gap:10px;align-items:center"><button class="btn btn-sm" id="aeSubmit" type="submit">Criar cadastro</button><span id="aeMsg" class="muted" role="status"></span></div>
     </form>
+    <div id="origStats" class="muted" style="margin:0 0 10px;font-size:.9rem"></div>
     <div class="card scroll" style="padding:0">
-      <table class="tbl"><thead><tr><th>Data</th><th>Referência</th><th>Empresa</th><th>Local</th><th>Status</th><th>Catálogo</th><th>Resumo</th></tr></thead><tbody id="rows"></tbody></table>
+      <table class="tbl"><thead><tr><th>Data</th><th>Referência</th><th>Empresa</th><th>Local</th><th>Origem</th><th>Status</th><th>Catálogo</th><th>Resumo</th></tr></thead><tbody id="rows"></tbody></table>
       <div class="empty" id="noRows" hidden>Nenhum cadastro encontrado.</div>
     </div>
   </section>
@@ -221,13 +223,28 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
 
   // --- Lista ---
   async function load(){
-    var r=await sb.from("suppliers").select("id,reference,created_at,status,verified,source,company_name,city,state,catalogue_files,catalogue_link,catalogue_summaries(supplier_id),catalogue_jobs(status,requested_at,error)").order("created_at",{ascending:false});
+    var r=await sb.from("suppliers").select("id,reference,created_at,status,verified,source,utm_source,utm_medium,user_agent,company_name,city,state,catalogue_files,catalogue_link,catalogue_summaries(supplier_id),catalogue_jobs(status,requested_at,error)").order("created_at",{ascending:false});
     if(r.error)return fail(r.error);
     all=r.data;
   }
   function one(v){return Array.isArray(v)?v[0]||null:v||null;}
   function hasSum(s){return !!one(s.catalogue_summaries);}
   function hasCat(s){return (s.catalogue_files||[]).length>0||!!s.catalogue_link;}
+
+  // --- Origem do cadastro: Site (register.html), WhatsApp (via /api/supplier) ou E-mail (equipe) ---
+  var ORIG={site:["Site","🌐","background:rgba(15,26,61,.08);color:#0F1A3D"],whatsapp:["WhatsApp","💬","background:rgba(11,122,85,.14);color:#0B7A55"],email:["E-mail","✉️","background:rgba(255,145,0,.16);color:#8a5000"]};
+  function origKey(s){
+    if(s.source==="email")return "email";
+    var ua=(s.user_agent||"").toLowerCase(),um=(s.utm_medium||"").toLowerCase(),us=(s.utm_source||"").toLowerCase();
+    if(ua.indexOf("whatsapp-agent")>-1||um==="agent"||us==="whatsapp")return "whatsapp";
+    return "site";
+  }
+  function origBadge(s){var o=ORIG[origKey(s)];return h("span",{class:"pill",style:o[2],title:"Origem do cadastro"},o[1]+" "+o[0]);}
+  function renderOrigStats(){
+    var c={site:0,whatsapp:0,email:0};all.forEach(function(s){c[origKey(s)]++;});
+    var el=$("origStats");el.textContent=all.length+" cadastros · ";
+    ["site","whatsapp","email"].forEach(function(k,i){el.appendChild(document.createTextNode((i?" · ":"")+ORIG[k][1]+" "+ORIG[k][0]+": "+c[k]));});
+  }
 
   // --- Processar com IA: coloca na fila; a tarefa "processar-catalogos-ia" no Mac (Run now) lê e salva o resumo ---
   var JOB={queued:["Na fila","warn"],processing:["Processando…","warn"],error:["Erro na IA","err"]};
@@ -267,10 +284,12 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     return {box:box,el:h("label",{class:"site-opt",title:"A IA lê as páginas, fotos e catálogos do site e junta com o que o fornecedor enviou"},[box," Ler também o site do fornecedor ("+host+")"])};
   }
   function renderList(){
-    var q=$("q").value.trim().toLowerCase(),fs=$("fStatus").value,fm=$("fSum").value;
+    var q=$("q").value.trim().toLowerCase(),fs=$("fStatus").value,fm=$("fSum").value,fo=$("fOrig").value;
+    renderOrigStats();
     var rows=all.filter(function(s){
       if(fs&&s.status!==fs)return false;
       if(fm&&(fm==="yes")!==hasSum(s))return false;
+      if(fo&&origKey(s)!==fo)return false;
       return !q||[s.reference,s.company_name,s.city,s.state].join(" ").toLowerCase().indexOf(q)>-1;
     });
     var tb=$("rows");tb.textContent="";
@@ -279,14 +298,14 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       var cat=n?n+" arquivo"+(n>1?"s":""):s.catalogue_link?"Link":"–";
       tb.appendChild(h("tr",{class:"link",tabindex:"0",onclick:function(){location.hash="#/"+s.reference;},onkeydown:function(e){if(e.key==="Enter")location.hash="#/"+s.reference;}},[
         h("td",null,date(s.created_at)),h("td",{class:"mono"},s.reference),h("td",null,[h("b",null,s.company_name),s.verified?null:h("span",{class:"pill",style:"margin-left:.4rem;background:rgba(255,145,0,.16);color:#8a5000",title:"Cadastrado por e-mail — ainda não se registrou"},"Não verificado")]),
-        h("td",null,txt([s.city,s.state].filter(Boolean).join(", "))),h("td",null,h("span",{class:"pill"+(s.status==="published"?" ok":"")},STATUS[s.status]||s.status)),
+        h("td",null,txt([s.city,s.state].filter(Boolean).join(", "))),h("td",null,origBadge(s)),h("td",null,h("span",{class:"pill"+(s.status==="published"?" ok":"")},STATUS[s.status]||s.status)),
         h("td",null,cat),h("td",null,h("div",{class:"ai"},[jobPill(one(s.catalogue_jobs))||(hasSum(s)?h("span",{class:"pill ok"},"Pronto"):hasCat(s)?h("span",{class:"pill"},"Pendente"):"–"),
           hasCat(s)&&!hasSum(s)&&!jobPill(one(s.catalogue_jobs))?aiButton(s,null,renderList):null]))
       ]));
     });
     $("noRows").hidden=rows.length>0;
   }
-  ["q","fStatus","fSum"].forEach(function(id){$(id).addEventListener("input",renderList);});
+  ["q","fStatus","fSum","fOrig"].forEach(function(id){$(id).addEventListener("input",renderList);});
 
   // --- Adicionar fornecedor por e-mail (não verificado) ---
   function safe(n){return n.normalize("NFKD").replace(/[^\w.\-]+/g,"_").slice(-80);}

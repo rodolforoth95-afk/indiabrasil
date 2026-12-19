@@ -16,6 +16,8 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
   (PDF/Excel/PPT/imagem, ou o próprio e-mail salvo como `.eml` – a IA lê o corpo e os anexos): vira um
   cadastro real com IB-XXXX próprio, NÃO verificado (`source='email'`, selo laranja "Não verificado"), que a equipe processa
   com IA e publica como qualquer outro. Vira verificado quando o fornecedor se cadastra sozinho com o mesmo e-mail (docs/email-suppliers.sql).
+  A lista de Cadastros tem uma coluna "Origem" (🌐 Site = register.html · 💬 WhatsApp = via /api/supplier, carimbado user_agent='whatsapp-agent'/utm_source='whatsapp' · ✉️ E-mail = source='email'),
+  com filtro por origem e a contagem por origem no topo. Deduzido no cliente de `source`/`utm_source`/`utm_medium`/`user_agent` (sem SQL novo).
 - portal.html – "Supplier Centre" do fornecedor (/portal, em inglês), no mesmo padrão da conta do comprador:
   menu lateral, painel com números, enquiries (RFQs) com espaço de cotação e chat, mensagens, desempenho na vitrine
   (impressões, visualizações, funil, origem), produtos com qualidade do anúncio, catálogos, empresa e segurança.
