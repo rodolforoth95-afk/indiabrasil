@@ -79,9 +79,9 @@ async function sb(path) {
 // --- conteúdo do e-mail -----------------------------------------------------
 function subjectFor(variant, company, product) {
   const V = {
-    A: "Quick question about your " + product,
-    B: "Your " + product + " \u2014 export price for Brazil?",
-    C: company + ": your " + product + " for Brazil",
+    A: "You have a quote request waiting for your " + product,
+    B: "A buyer quote request for your " + product + " is waiting",
+    C: company + ": a quote request for your " + product + " is waiting",
   };
   return V[variant] || V.A;
 }
@@ -89,17 +89,17 @@ function textBody(company, product, reference) {
   return [
     "Hi " + company + " team,",
     "",
-    "I'm Abby from India Brazil \u2014 we connect Indian manufacturers with buyers in Brazil.",
+    "I'm Abe from India Brazil \u2014 we connect Indian manufacturers with buyers in Brazil.",
     "",
-    "We're presenting your " + product + " to buyers here and I'd like to have your best offer ready. " +
-      "Could you reply with your export price (FOB), minimum order and lead time?",
+    "You have a quote request for your " + product + " waiting in your India Brazil Supplier Centre. " +
+      "Could you reply with your best export price (FOB), minimum order and lead time?",
     "",
     "You can also add it in your Supplier Centre: " + PORTAL,
     "(First time? Use \"Create account\" with this same e-mail" +
       (reference ? "; your reference is " + reference : "") + ".)",
     "",
     "Thank you,",
-    "Abby",
+    "Abe",
     "India Brazil",
     "",
     "Prefer not to hear from me? Just reply and let me know.",
