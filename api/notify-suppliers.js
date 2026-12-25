@@ -76,70 +76,35 @@ async function sb(path) {
   };
   return fetch(SUPABASE_URL + path, { method: "GET", headers: headers });
 }
-function esc(s) {
-  return String(s == null ? "" : s)
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
 // --- conteúdo do e-mail -----------------------------------------------------
 function subjectFor(variant, company, product) {
   const V = {
-    A: "India Brazil: your " + product + " for Brazilian buyers",
-    B: company + " — a Brazilian market enquiry for your " + product,
-    C: "Your " + product + " is being presented to Brazilian buyers",
+    A: "Quick question about your " + product,
+    B: "Your " + product + " \u2014 export price for Brazil?",
+    C: company + ": your " + product + " for Brazil",
   };
   return V[variant] || V.A;
 }
 function textBody(company, product, reference) {
   return [
-    "Dear " + company + " team,",
+    "Hi " + company + " team,",
     "",
-    "Greetings from India Brazil, the India\u2013Brazil B2B sourcing platform.",
+    "I'm Abby from India Brazil \u2014 we connect Indian manufacturers with buyers in Brazil.",
     "",
-    "We are presenting your " + product + " to Brazilian buyers and would like to have your best quotation ready to share.",
+    "We're presenting your " + product + " to buyers here and I'd like to have your best offer ready. " +
+      "Could you reply with your export price (FOB), minimum order and lead time?",
     "",
-    "Could you please reply with:",
-    "  \u2022 Best export price (FOB)",
-    "  \u2022 MOQ (minimum order quantity)",
-    "  \u2022 Lead time",
-    "  \u2022 Sample availability",
-    "  \u2022 Main certifications",
+    "You can also add it in your Supplier Centre: " + PORTAL,
+    "(First time? Use \"Create account\" with this same e-mail" +
+      (reference ? "; your reference is " + reference : "") + ".)",
     "",
-    "You can also view this enquiry and reply directly in your Supplier Centre:",
-    PORTAL + (reference ? "  (your reference: " + reference + ")" : ""),
-    "First time here? Use \"Create account\" with this same e-mail address.",
-    "",
-    "We look forward to presenting your products to buyers in Brazil.",
-    "",
-    "Warm regards,",
+    "Thank you,",
+    "Abby",
     "India Brazil",
-    "indiabrazil.com.br",
     "",
-    "\u2014",
-    "You received this because your company is registered on India Brazil." +
-      (reference ? " (" + reference + ")" : ""),
-    "To stop receiving these e-mails, reply \"unsubscribe\".",
+    "Prefer not to hear from me? Just reply and let me know.",
   ].join("\n");
 }
-function htmlBody(company, product, reference) {
-  const c = esc(company), p = esc(product), r = esc(reference || "");
-  return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#0F1A3D">' +
-    "<p>Dear " + c + " team,</p>" +
-    "<p>Greetings from <b>India Brazil</b>, the India\u2013Brazil B2B sourcing platform.</p>" +
-    "<p>We are presenting your <b>" + p + "</b> to Brazilian buyers and would like to have your best quotation ready to share.</p>" +
-    "<p>Could you please reply with:</p>" +
-    "<ul><li>Best export price (FOB)</li><li>MOQ (minimum order quantity)</li>" +
-    "<li>Lead time</li><li>Sample availability</li><li>Main certifications</li></ul>" +
-    '<p><a href="' + PORTAL + '" style="background:#FF9100;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;display:inline-block">Open your Supplier Centre</a></p>' +
-    "<p style=\"color:#555\">First time here? Use \u201cCreate account\u201d with this same e-mail address." +
-    (r ? " Your reference: <b>" + r + "</b>." : "") + "</p>" +
-    "<p>Warm regards,<br>India Brazil<br><a href=\"https://indiabrazil.com.br\">indiabrazil.com.br</a></p>" +
-    '<hr style="border:none;border-top:1px solid #eee;margin:18px 0">' +
-    '<p style="font-size:12px;color:#888">You received this because your company is registered on India Brazil.' +
-    (r ? " (" + r + ")" : "") + ' To stop receiving these e-mails, reply \u201cunsubscribe\u201d.</p>' +
-    "</div>";
-}
-
 // --- busca os destinatários no banco ----------------------------------------
 async function recipients() {
   // 1 cotação (RFQ team/open) por fornecedor publicado, com o produto e o e-mail do fornecedor.
@@ -216,7 +181,6 @@ module.exports = async function (req, res) {
     const msg = {
       from: FROM, to: [to], subject: subjectFor(variant, sample.company, sample.product),
       text: textBody(sample.company, sample.product, sample.reference),
-      html: htmlBody(sample.company, sample.product, sample.reference),
     };
     if (REPLY_TO) msg.reply_to = REPLY_TO;
     const out = await resendBatch([msg]);
@@ -241,7 +205,7 @@ module.exports = async function (req, res) {
     const chunk = list.slice(i, i + 100);
     const messages = chunk.map(function (x) {
       const m = { from: FROM, to: [x.email], subject: subjectFor(variant, x.company, x.product),
-        text: textBody(x.company, x.product, x.reference), html: htmlBody(x.company, x.product, x.reference) };
+        text: textBody(x.company, x.product, x.reference) };
       if (REPLY_TO) m.reply_to = REPLY_TO;
       return m;
     });
