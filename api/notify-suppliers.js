@@ -22,7 +22,7 @@
 //   RESEND_API_KEY           (obrigatória) chave da API do Resend (re_...)
 //   NOTIFY_API_KEY           (obrigatória) chave desta API; mande em Authorization: Bearer <...>
 //   NOTIFY_FROM              (obrigatória) remetente verificado, ex.: "India Brazil <sourcing@indiabrazil.com.br>"
-//   NOTIFY_REPLY_TO          (opcional)    e-mail de resposta, ex.: "sourcing@indiabrazil.com.br"
+//   NOTIFY_REPLY_TO          (opcional)    e-mail de resposta; padrão: ceo@indiabrasil.com.br
 //   SUPABASE_URL             (opcional)    padrão: https://fwlgkmtttaelntnibifd.supabase.co
 //   NOTIFY_SUPPRESS          (opcional)    e-mails a NUNCA enviar, separados por vírgula
 //   NOTIFY_API_ALLOWED_IPS   (opcional)    IPs liberados, separados por vírgula
@@ -36,7 +36,7 @@ const SECRET = process.env.SUPABASE_SECRET_KEY || "";
 const API_KEY = process.env.NOTIFY_API_KEY || "";
 const RESEND_KEY = process.env.RESEND_API_KEY || "";
 const FROM = process.env.NOTIFY_FROM || "";
-const REPLY_TO = process.env.NOTIFY_REPLY_TO || "";
+const REPLY_TO = process.env.NOTIFY_REPLY_TO || "ceo@indiabrasil.com.br";
 const SUPPRESS = (process.env.NOTIFY_SUPPRESS || "")
   .split(",").map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
 const ALLOWED_IPS = (process.env.NOTIFY_API_ALLOWED_IPS || "")
