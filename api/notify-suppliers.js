@@ -89,7 +89,7 @@ function textBody(company, product, reference) {
   return [
     "Hi " + company + " team,",
     "",
-    "I'm Abby from India Brazil \u2014 we connect Indian manufacturers with buyers in Brazil.",
+    "I'm Abe from India Brazil \u2014 we connect Indian manufacturers with buyers in Brazil.",
     "",
     "You have a quote request for your " + product + " waiting in your India Brazil Supplier Centre. " +
       "Could you reply with your best export price (FOB), minimum order and lead time?",
@@ -99,7 +99,7 @@ function textBody(company, product, reference) {
       (reference ? "; your reference is " + reference : "") + ".)",
     "",
     "Thank you,",
-    "Abby",
+    "Abe",
     "India Brazil",
     "",
     "Prefer not to hear from me? Just reply and let me know.",
