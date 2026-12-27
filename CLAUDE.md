@@ -82,6 +82,9 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
   O repetido fica arquivado (`merged_into`, status rejected; não publica mais), histórico em `supplier_merges`; `my_supplier_ids()` leva o login dele ao principal.
   Depois de juntar, clicar em "Atualizar vitrine". Consultas novas à tabela `suppliers` devem ignorar ou seguir `merged_into`. `register_supplier` e `my_supplier_ids` valem as deste arquivo
   (não rodar de novo email-suppliers.sql nem portal-setup.sql depois dele).
+- docs/supplier-notes.sql – notas internas da equipe em `supplier_notes` (só admins). O fornecedor lê a própria linha de `suppliers` no portal, então
+  nada interno pode ficar nela: o que for gravado em `suppliers.internal_notes` vai para a tabela por trigger e a coluna fica sempre vazia (check).
+  `my_supplier_refs()`: o fornecedor baixa também os catálogos do cadastro juntado ao dele.
 - docs/portal-setup.sql – portal: `my_supplier_ids()`, `has_2fa()`, tabelas `buyers`, `rfqs`, `rfq_quotes`, `rfq_messages`
 - api/supplier.js + docs/api-fornecedores.md – API HTTP para um agente externo (ex.: agente de WhatsApp) cadastrar e
   consultar fornecedores. `POST /api/supplier` cria o cadastro reusando a RPC `register_supplier` (gera IB-XXXX, junta
