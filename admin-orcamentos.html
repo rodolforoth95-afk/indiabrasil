@@ -139,7 +139,7 @@ dd{margin:0;overflow-wrap:anywhere}
     var a=await sb.from("admins").select("user_id").eq("user_id",s.user.id).maybeSingle();
     if(a.error||!a.data)return show("gate");
     $("nav").hidden=false;
-    var r=await sb.from("suppliers").select("id,reference,company_name").order("company_name");
+    var r=await sb.from("suppliers").select("id,reference,company_name").is("merged_into",null).order("company_name");
     if(r.error)return fail(r.error);
     suppliers=r.data;
     route();

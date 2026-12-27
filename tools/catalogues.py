@@ -392,7 +392,7 @@ def cmd_site(ref, max_pages=40):
 
 def cmd_pending():
     rows = call("GET", "/rest/v1/suppliers?select=id,reference,created_at,company_name,catalogue_files,catalogue_link"
-                       "&order=created_at.desc")
+                       "&merged_into=is.null&order=created_at.desc")
     done = {r["supplier_id"] for r in call("GET", "/rest/v1/catalogue_summaries?select=supplier_id")}
     todo = [r for r in rows if r["id"] not in done and (r["catalogue_files"] or r["catalogue_link"])]
     if not todo:
@@ -480,9 +480,17 @@ def cmd_download(ref):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "supplier.json"), "w", encoding="utf-8") as f:
         json.dump(s, f, ensure_ascii=False, indent=2)
+    seen = {}  # nome -> conteúdo: cadastros juntados podem repetir o nome ou o próprio arquivo
     for p in s["catalogue_files"] or []:
         data = call("GET", "/storage/v1/object/%s/%s" % (BUCKET, urllib.parse.quote(p)), raw=True)
-        dest = os.path.join(folder, os.path.basename(p))
+        name = os.path.basename(p)
+        if data in seen.values():
+            print("repetido (mesmo conteúdo), ignorado: " + p)
+            continue
+        if name in seen:
+            name = p.replace("/", "-")
+        seen[name] = data
+        dest = os.path.join(folder, name)
         with open(dest, "wb") as f:
             f.write(data)
         print("baixado: " + os.path.relpath(dest, ROOT))

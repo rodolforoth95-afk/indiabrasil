@@ -75,6 +75,13 @@ pedidos de orçamento (RFQs) de compradores brasileiros.
   funções `create_email_supplier` (admin cria o stub) e `register_supplier` (cadastro do site, junta no stub de mesmo e-mail e verifica),
   policy de storage para o admin subir catálogo e o bucket `catalogues` passa a aceitar `message/rfc822` (.eml).
   O dono roda no Supabase ANTES do deploy (o register.html passa a chamar register_supplier)
+- docs/merge-suppliers.sql – um fornecedor por empresa, pelo IEC (o dono roda no Supabase ANTES do deploy). `register_supplier`: mesmo IEC + mesmo
+  e-mail de um verificado entra no cadastro mais antigo (mesmo IB-XXXX, só preenche vazios, soma catálogos, grava `resubmitted_at` → selo "Novo envio" no /admin).
+  Mesmo IEC com outro e-mail, ou só o e-mail igual: cria separado e o /admin marca "Repetido?" (filtro "Possíveis repetidos"); a equipe confirma em
+  "Comparar e juntar", marcando os produtos que entram (função `merge_suppliers(p_keep,p_dup,p_add)`). O IEC é público, por isso não junta sozinho com e-mail diferente.
+  O repetido fica arquivado (`merged_into`, status rejected; não publica mais), histórico em `supplier_merges`; `my_supplier_ids()` leva o login dele ao principal.
+  Depois de juntar, clicar em "Atualizar vitrine". Consultas novas à tabela `suppliers` devem ignorar ou seguir `merged_into`. `register_supplier` e `my_supplier_ids` valem as deste arquivo
+  (não rodar de novo email-suppliers.sql nem portal-setup.sql depois dele).
 - docs/portal-setup.sql – portal: `my_supplier_ids()`, `has_2fa()`, tabelas `buyers`, `rfqs`, `rfq_quotes`, `rfq_messages`
 - api/supplier.js + docs/api-fornecedores.md – API HTTP para um agente externo (ex.: agente de WhatsApp) cadastrar e
   consultar fornecedores. `POST /api/supplier` cria o cadastro reusando a RPC `register_supplier` (gera IB-XXXX, junta
