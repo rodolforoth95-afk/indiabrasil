@@ -193,6 +193,8 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
   function fail(e){console.error(e);$("appErr").textContent="Erro: "+((e&&e.message)||e);}
 
   Object.keys(STATUS).forEach(function(k){$("fStatus").appendChild(h("option",{value:k},STATUS[k]));});
+  $("fStatus").appendChild(h("option",{value:"_dup"},"Possíveis repetidos"));
+  $("fStatus").appendChild(h("option",{value:"_merged"},"Juntados (arquivados)"));
 
   // --- Login ---
   $("login").addEventListener("submit",async function(ev){
@@ -223,7 +225,7 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
 
   // --- Lista ---
   async function load(){
-    var r=await sb.from("suppliers").select("id,reference,created_at,status,verified,source,utm_source,utm_medium,user_agent,company_name,city,state,catalogue_files,catalogue_link,catalogue_summaries(supplier_id),catalogue_jobs(status,requested_at,error)").order("created_at",{ascending:false});
+    var r=await sb.from("suppliers").select("id,reference,created_at,status,verified,source,utm_source,utm_medium,user_agent,company_name,iec,email,city,state,merged_into,resubmitted_at,catalogue_files,catalogue_link,catalogue_summaries(supplier_id,updated_at),catalogue_jobs(status,requested_at,error)").order("created_at",{ascending:false});
     if(r.error)return fail(r.error);
     all=r.data;
   }
@@ -241,9 +243,80 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
   }
   function origBadge(s){var o=ORIG[origKey(s)];return h("span",{class:"pill",style:o[2],title:"Origem do cadastro"},o[1]+" "+o[0]);}
   function renderOrigStats(){
-    var c={site:0,whatsapp:0,email:0};all.forEach(function(s){c[origKey(s)]++;});
-    var el=$("origStats");el.textContent=all.length+" cadastros · ";
+    var c={site:0,whatsapp:0,email:0};var act=all.filter(function(s){return !s.merged_into;});act.forEach(function(s){c[origKey(s)]++;});
+    var el=$("origStats");el.textContent=act.length+" cadastros · ";
     ["site","whatsapp","email"].forEach(function(k,i){el.appendChild(document.createTextNode((i?" · ":"")+ORIG[k][1]+" "+ORIG[k][0]+": "+c[k]));});
+  }
+
+  // --- Cadastros repetidos: mesmo IEC ou mesmo e-mail (a junção é feita por merge_suppliers, docs/merge-suppliers.sql) ---
+  function low(v){return (v||"").trim().toLowerCase();}
+  function dupsOf(s){
+    if(s.merged_into)return [];
+    return all.filter(function(o){return o.id!==s.id&&!o.merged_into&&((s.iec&&o.iec===s.iec)||(low(s.email)&&low(o.email)===low(s.email)));});
+  }
+  function dupWhy(a,b){
+    var i=a.iec&&a.iec===b.iec,e=low(a.email)===low(b.email);
+    return i&&e?"mesmo IEC e mesmo e-mail":i?"mesmo IEC, e-mail diferente":a.iec&&b.iec?"mesmo e-mail, IEC diferente":"mesmo e-mail, um deles sem IEC";
+  }
+  // O fornecedor se cadastrou de novo depois do último resumo: há catálogo para processar
+  function isResent(s){var m=one(s.catalogue_summaries);return !!s.resubmitted_at&&(!m||!m.updated_at||new Date(s.resubmitted_at)>new Date(m.updated_at));}
+  // Nomes parecidos: mesmas palavras (70% do nome menor) e exatamente os mesmos números/códigos
+  function nameKey(n){return low(n).replace(/[^\p{L}\p{N}]/gu,"");}
+  function nameWords(n){var w={};(low(n).match(/[\p{L}\p{N}]+/gu)||[]).forEach(function(x){w[x.length>3?x.replace(/s$/,""):x]=1;});return Object.keys(w);}
+  function nums(w){return w.filter(function(x){return /\d/.test(x);}).sort().join(" ");}
+  function similar(a,b){
+    if(a.key===b.key)return true;
+    if(a.nums!==b.nums)return false;
+    var n=a.words.filter(function(x){return b.words.indexOf(x)>-1;}).length;
+    return n>1&&n/Math.min(a.words.length,b.words.length)>=.7;
+  }
+  function nameInfo(p){var w=nameWords(p.name);return {name:p.name,label:p.name_pt||p.name,key:nameKey(p.name),words:w,nums:nums(w)};}
+  function dupCard(s){
+    var ds=dupsOf(s);if(!ds.length)return null;
+    var card=h("div",{class:"card",style:"margin-bottom:16px;border-color:var(--orange)"},[h("h3",null,"Possível cadastro repetido"),
+      h("p",{class:"muted"},"Juntar mantém o cadastro mais antigo, com o mesmo IB-XXXX. Catálogos, pedidos, cotações e conversas do outro passam para ele, e o outro fica arquivado.")]);
+    ds.forEach(function(o){
+      var older=new Date(s.created_at)<=new Date(o.created_at),keep=older?s:o,dup=older?o:s,box=h("div",null);
+      var b=h("button",{class:"btn btn-sm",type:"button",onclick:function(){b.disabled=true;mergeForm(keep,dup,box).catch(function(e){b.disabled=false;fail(e);});}},"Comparar e juntar");
+      card.appendChild(h("div",{class:"ai",style:"margin-top:.6rem"},[h("a",{href:"#/"+o.reference,class:"mono"},o.reference),h("b",null,o.company_name),
+        h("span",{class:"pill"+(o.status==="published"?" ok":"")},STATUS[o.status]||o.status),h("span",{class:"muted",style:"flex:1 1 220px"},dupWhy(s,o)+" · cadastrado em "+date(o.created_at)+" · "+o.email),b]));
+      card.appendChild(box);
+    });
+    return card;
+  }
+  async function mergeForm(keep,dup,box){
+    var r=await sb.from("catalogue_summaries").select("supplier_id,summary").in("supplier_id",[keep.id,dup.id]);
+    if(r.error)throw r.error;
+    function prods(id){var x=r.data.find(function(y){return y.supplier_id===id;});return ((x&&x.summary.products)||[]).map(nameInfo);}
+    var kp=prods(keep.id),dp=prods(dup.id),checks=[],kv=[];
+    // O que é produto num catálogo pode ser variação no outro (ex.: formatos de rebolo)
+    r.data.forEach(function(y){if(y.supplier_id===keep.id)(y.summary.products||[]).forEach(function(p){(p.variants||[]).forEach(function(v){
+      if(!v.name)return;var i=nameInfo(v);i.label="variação “"+v.name+"” de "+(p.name_pt||p.name);kv.push(i);});});});
+    var count=h("b",null,"");
+    function sync(){count.textContent=checks.filter(function(c){return c.checked;}).length+" de "+dp.length+" produtos marcados";}
+    var list=h("div",{style:"max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:.5rem .8rem;margin:.5rem 0"});
+    dp.forEach(function(p){
+      var twin=kp.find(function(k){return similar(p,k);})||kv.find(function(k){return similar(p,k);}),c=h("input",{type:"checkbox"});
+      c.checked=!twin;c.addEventListener("change",sync);checks.push(c);
+      list.appendChild(h("label",{style:"display:flex;gap:.5rem;align-items:baseline;padding:.2rem 0;cursor:pointer"},[c,h("span",null,[p.label,twin?h("span",{class:"muted"}," — já existe parecido: "+twin.label):null])]));
+    });
+    sync();
+    var go=h("button",{class:"btn btn-sm btn-ai",type:"button",onclick:async function(){
+      if(!confirm("Juntar "+dup.reference+" em "+keep.reference+" ("+keep.company_name+")?\n\n"+dup.reference+" será arquivado. Não há botão para desfazer."))return;
+      go.disabled=true;
+      var add=checks.map(function(c,i){return c.checked?i:-1;}).filter(function(i){return i>-1;});
+      var m=await sb.rpc("merge_suppliers",{p_keep:keep.id,p_dup:dup.id,p_add:add});
+      if(m.error){go.disabled=false;return fail(m.error);}
+      var d=m.data;await load();
+      alert("Pronto: "+dup.reference+" foi juntado em "+keep.reference+".\n"+d.products_added+" produto(s) acrescentado(s) ao resumo e "+d.rfqs+" pedido(s) transferido(s)."+(d.products_added?"\n\nConfira o resumo e clique em “Atualizar vitrine” (ou “Publicar no marketplace”).":""));
+      if(location.hash==="#/"+keep.reference)renderDetail(keep.reference).catch(fail);else location.hash="#/"+keep.reference;
+    }},"Juntar em "+keep.reference);
+    box.textContent="";
+    box.appendChild(h("div",{style:"margin:.6rem 0"},[
+      h("p",null,["Fica ",h("b",null,keep.reference)," (mais antigo, "+kp.length+" produtos no resumo). Arquiva ",h("b",null,dup.reference)," ("+dp.length+" produtos)."]),
+      dp.length?h("p",{class:"muted"},"Marque os produtos de "+dup.reference+" que devem entrar. Os parecidos com um que já existe vêm desmarcados."):h("p",{class:"muted"},dup.reference+" não tem resumo: só os catálogos e pedidos passam."),
+      dp.length?list:null,h("div",{class:"ai"},[dp.length?count:null,go])
+    ]));
   }
 
   // --- Processar com IA: coloca na fila; a tarefa "processar-catalogos-ia" no Mac (Run now) lê e salva o resumo ---
@@ -287,20 +360,23 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     var q=$("q").value.trim().toLowerCase(),fs=$("fStatus").value,fm=$("fSum").value,fo=$("fOrig").value;
     renderOrigStats();
     var rows=all.filter(function(s){
-      if(fs&&s.status!==fs)return false;
+      if(fs==="_merged"){if(!s.merged_into)return false;}
+      else if(s.merged_into)return false;
+      else if(fs==="_dup"){if(!dupsOf(s).length)return false;}
+      else if(fs&&s.status!==fs)return false;
       if(fm&&(fm==="yes")!==hasSum(s))return false;
       if(fo&&origKey(s)!==fo)return false;
-      return !q||[s.reference,s.company_name,s.city,s.state].join(" ").toLowerCase().indexOf(q)>-1;
+      return !q||[s.reference,s.company_name,s.city,s.state,s.iec,s.email].join(" ").toLowerCase().indexOf(q)>-1;
     });
     var tb=$("rows");tb.textContent="";
     rows.forEach(function(s){
       var n=(s.catalogue_files||[]).length;
       var cat=n?n+" arquivo"+(n>1?"s":""):s.catalogue_link?"Link":"–";
       tb.appendChild(h("tr",{class:"link",tabindex:"0",onclick:function(){location.hash="#/"+s.reference;},onkeydown:function(e){if(e.key==="Enter")location.hash="#/"+s.reference;}},[
-        h("td",null,date(s.created_at)),h("td",{class:"mono"},s.reference),h("td",null,[h("b",null,s.company_name),s.verified?null:h("span",{class:"pill",style:"margin-left:.4rem;background:rgba(255,145,0,.16);color:#8a5000",title:"Cadastrado por e-mail — ainda não se registrou"},"Não verificado")]),
-        h("td",null,txt([s.city,s.state].filter(Boolean).join(", "))),h("td",null,origBadge(s)),h("td",null,h("span",{class:"pill"+(s.status==="published"?" ok":"")},STATUS[s.status]||s.status)),
-        h("td",null,cat),h("td",null,h("div",{class:"ai"},[jobPill(one(s.catalogue_jobs))||(hasSum(s)?h("span",{class:"pill ok"},"Pronto"):hasCat(s)?h("span",{class:"pill"},"Pendente"):"–"),
-          hasCat(s)&&!hasSum(s)&&!jobPill(one(s.catalogue_jobs))?aiButton(s,null,renderList):null]))
+        h("td",null,date(s.created_at)),h("td",{class:"mono"},s.reference),h("td",null,[h("b",null,s.company_name),s.verified?null:h("span",{class:"pill",style:"margin-left:.4rem;background:rgba(255,145,0,.16);color:#8a5000",title:"Cadastrado por e-mail — ainda não se registrou"},"Não verificado"),dupsOf(s).length?h("span",{class:"pill warn",style:"margin-left:.4rem",title:"Outro cadastro tem o mesmo IEC ou o mesmo e-mail"},"Repetido?"):null]),
+        h("td",null,txt([s.city,s.state].filter(Boolean).join(", "))),h("td",null,origBadge(s)),h("td",null,h("span",{class:"pill"+(s.status==="published"?" ok":"")},s.merged_into?"Juntado":STATUS[s.status]||s.status)),
+        h("td",null,[cat,isResent(s)&&!s.merged_into?h("span",{class:"pill warn",style:"margin-left:.4rem",title:"O fornecedor se cadastrou de novo em "+date(s.resubmitted_at)},"Novo envio"):null]),h("td",null,h("div",{class:"ai"},[jobPill(one(s.catalogue_jobs))||(hasSum(s)?h("span",{class:"pill ok"},"Pronto"):hasCat(s)?h("span",{class:"pill"},"Pendente"):"–"),
+          !s.merged_into&&hasCat(s)&&!hasSum(s)&&!jobPill(one(s.catalogue_jobs))?aiButton(s,null,renderList):null]))
       ]));
     });
     $("noRows").hidden=rows.length>0;
@@ -365,6 +441,11 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
       h("div",null,[h("label",null,"Status"),st])
     ]));
 
+    if(s.merged_into){
+      var main=all.find(function(x){return x.id===s.merged_into;});st.disabled=true;
+      d.appendChild(h("div",{class:"card",style:"margin-bottom:16px;border-color:var(--orange)"},[h("h3",null,"Cadastro arquivado"),h("p",null,["Juntado em "+date(s.merged_at)+" ao cadastro ",main?h("a",{href:"#/"+main.reference},main.reference+" – "+main.company_name):"principal",". Catálogos, pedidos e conversas estão lá."])]));
+    }else{var dc=dupCard(s);if(dc)d.appendChild(dc);}
+
     var files=h("ul",{class:"files"});
     (s.catalogue_files||[]).forEach(function(p){
       var name=p.split("/").pop();
@@ -384,15 +465,18 @@ ul.plain{margin:.3rem 0 0;padding-left:1.1rem}
     var jbox=h("div",{class:"card",style:"margin-bottom:16px"},[h("h3",null,"Como chegou ao site"),h("p",{class:"muted"},"Carregando…")]);
     d.appendChild(jbox);supplierJourney(s.reference,jbox).catch(function(e){console.error(e);});
 
+    if(s.merged_into)return; // arquivado: processar e publicar só no principal
+
     var again=function(){if(location.hash==="#/"+ref)renderDetail(ref).catch(fail);};
     var site=siteOption(s,job);
+    var resent=isResent(s)?"O fornecedor se cadastrou de novo em "+date(s.resubmitted_at)+": reprocesse para incluir o que ele enviou. ":"";
     var msg=!hasCat(s)?"Este fornecedor não enviou catálogo."+(site?" Marque “Ler também o site” para a IA montar o catálogo pelo site.":""):
       job&&job.status==="queued"?(job.use_site?"Na fila (com leitura do site) desde ":"Na fila desde ")+new Date(job.requested_at).toLocaleString("pt-BR")+". Agora, no app do Claude no Mac: Scheduled → “India Brazil – Processar catálogos com IA” → Run now. A IA transcreve o catálogo inteiro e recorta as fotos; quando terminar, recarregue esta página, confira o resumo e clique em “Publicar no marketplace”.":
       job&&job.status==="processing"?"O Claude está lendo o catálogo. Catálogos grandes levam alguns minutos; recarregue a página para ver o resultado.":
       job&&job.status==="error"?"A última tentativa falhou: "+(job.error||"erro desconhecido")+".":
       m.data?"Gerar o resumo de novo substitui o atual.":"Passo 1: o Claude lê o catálogo inteiro, transcreve todos os produtos e variações e recorta as fotos. Passo 2: você confere aqui e publica no marketplace.";
     d.appendChild(h("div",{class:"card",style:"margin-bottom:16px"},h("div",{class:"ai"},[
-      h("b",null,"Resumo com IA"),jobPill(job),h("span",{class:"muted",style:"flex:1 1 260px"},msg),site&&site.el,aiButton(s,job,again,site&&site.box)
+      h("b",null,"Resumo com IA"),jobPill(job),h("span",{class:"muted",style:"flex:1 1 260px"},resent+msg),site&&site.el,aiButton(s,job,again,site&&site.box)
     ])));
     if(m.data)d.appendChild(await marketCard(s,again));
     if(m.data)d.appendChild(summaryView(s,m.data));

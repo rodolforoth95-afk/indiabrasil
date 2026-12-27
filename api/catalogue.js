@@ -120,11 +120,11 @@ module.exports = async function (req, res) {
   }
 
   // O fornecedor precisa existir (e o caminho usa o IB-XXXX dele).
-  const sup = await sb("/rest/v1/suppliers?reference=eq." + encodeURIComponent(reference) + "&select=id&limit=1");
+  const sup = await sb("/rest/v1/suppliers?reference=eq." + encodeURIComponent(reference) + "&select=id,merged_into&limit=1");
   if (!sup.ok) return send(res, 502, { ok: false, error: "supabase_error" });
   const supRows = await sup.json();
   if (!supRows || !supRows.length) return send(res, 404, { ok: false, error: "supplier_not_found" });
-  const sid = supRows[0].id;
+  const sid = supRows[0].merged_into || supRows[0].id;   // juntado a outro: o arquivo vai para o principal
 
   const path = reference + "/" + Date.now() + "-" + fname;
   const objPath = encodeURIComponent(reference) + "/" + encodeURIComponent(Date.now() + "-" + fname);

@@ -199,7 +199,7 @@ async function lookup(req, res) {
 
   const cols = "id,reference,created_at,status,verified,source,company_name,business_type,website," +
     "city,state,iec,gstin,year_established,contact_name,designation,email,mobile,whatsapp," +
-    "categories,certifications,main_products,export_turnover,latam_experience,catalogue_files,catalogue_link";
+    "categories,certifications,main_products,export_turnover,latam_experience,catalogue_files,catalogue_link,merged_into";
 
   try {
     const r = await sb("/rest/v1/suppliers?" + filter + "&select=" + encodeURIComponent(cols) + "&order=created_at.asc");
@@ -210,8 +210,16 @@ async function lookup(req, res) {
     const rows = await r.json();
     if (!rows || !rows.length) return send(res, 200, { ok: true, found: false });
 
-    const multiple = rows.length > 1;      // telefone/e-mail podem casar com mais de um cadastro
-    const s = rows[rows.length - 1];        // usa o mais recente
+    // Cadastro juntado a outro (docs/merge-suppliers.sql) responde pelo principal
+    const roots = new Set(rows.map(function (x) { return x.merged_into || x.id; }));
+    const multiple = roots.size > 1;        // telefone/e-mail podem casar com mais de um cadastro
+    let s = rows[rows.length - 1];          // usa o mais recente
+    if (s.merged_into) {
+      const mr = await sb("/rest/v1/suppliers?id=eq." + s.merged_into + "&select=" + encodeURIComponent(cols));
+      const main = mr.ok ? (await mr.json())[0] : null;
+      if (!main) return send(res, 502, { ok: false, error: "supabase_error" });
+      s = main;
+    }
 
     let products = [];
     const pr = await sb("/rest/v1/products?supplier_id=eq." + s.id +

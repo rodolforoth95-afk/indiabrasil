@@ -10,7 +10,9 @@ API HTTP para um agente externo (ex.: o agente de WhatsApp) **cadastrar forneced
 - Formato: JSON em tudo (request e resposta). Cada chamada é independente (stateless).
 - Reaproveita a RPC `register_supplier` do banco: o cadastro feito pela API é **idêntico** ao do
   site — gera um `IB-XXXX` e, se já existir um fornecedor **não verificado** com o mesmo e-mail
-  (stub criado pela equipe por e-mail), **junta nele** e o marca como verificado.
+  (stub criado pela equipe por e-mail), **junta nele** e o marca como verificado. Se já existir um **verificado** com o mesmo IEC **e** o mesmo
+  e-mail, devolve o `IB-XXXX` dele (soma os catálogos, sem trocar dados). Consultar um cadastro juntado a outro
+  devolve o principal.
 
 > **Segurança.** A API roda no servidor da Vercel e usa a chave **service_role** do Supabase, que
 > **nunca** vai para o navegador nem para o repositório — fica só nas variáveis de ambiente da Vercel.
