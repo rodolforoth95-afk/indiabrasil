@@ -405,11 +405,28 @@ a.row:hover{background:var(--chip)}
     if(!strong($("suPass").value))return msg(f,"Password must have at least 10 characters.");
     if($("suPass").value!==$("suPass2").value)return msg(f,"Passwords do not match.");
     busy(f,true);
-    var email=$("suEmail").value.trim().toLowerCase();
-    var r=await sb.auth.signUp({email:email,password:$("suPass").value,options:{emailRedirectTo:PORTAL}});
+    var email=$("suEmail").value.trim().toLowerCase(), pass=$("suPass").value;
+    // Cria a conta JÁ confirmada pelo servidor (api/portal-signup) e entra direto, sem depender do
+    // e-mail de confirmação do Supabase. Manda boas-vindas pelo Resend. Se o endpoint falhar, volta
+    // para o fluxo antigo (confirmação por e-mail do Supabase) para nunca travar o cadastro.
+    try{
+      var resp=await fetch("/api/portal-signup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:email,password:pass})});
+      var jd={};try{jd=await resp.json();}catch(e){}
+      if(resp.ok&&jd.ok){
+        var si=await sb.auth.signInWithPassword({email:email,password:pass});
+        busy(f,false);
+        if(si.error){msg(f,"","Account created. Please sign in with your e-mail and password.");showForm("vSignin");$("siEmail").value=email;return;}
+        $("suEmail").value=$("suPass").value=$("suPass2").value="";
+        start();return;
+      }
+      if(resp.status===409||jd.code==="exists"){busy(f,false);return msg(f,"An account with this e-mail already exists. Please sign in or reset your password.");}
+      if(jd.code==="invalid"){busy(f,false);return msg(f,"Please check your e-mail and password.");}
+      // 502/503: endpoint indisponível — cai no fallback abaixo
+    }catch(e){/* rede/endpoint fora: cai no fallback */}
+    // Fallback: fluxo antigo do Supabase (confirma por e-mail)
+    var r=await sb.auth.signUp({email:email,password:pass,options:{emailRedirectTo:PORTAL}});
     busy(f,false);
-    if(r.error)return msg(f,r.error.code==="weak_password"?"Please choose a stronger password.":r.error.message);
-    // Limpa os campos e mostra uma tela clara de "confirme o e-mail" (em vez de deixar o formulário na tela)
+    if(r.error)return msg(f,r.error.code==="weak_password"?"Please choose a stronger password.":/already/i.test(r.error.message||"")?"An account with this e-mail already exists. Please sign in.":r.error.message);
     $("suEmail").value=$("suPass").value=$("suPass2").value="";
     $("ckEmail").textContent=email;
     msg($("vCheck"),"","");
