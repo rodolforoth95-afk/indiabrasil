@@ -460,10 +460,17 @@ a.row:hover{background:var(--chip)}
 
   $("vForgot").addEventListener("submit",async function(ev){
     ev.preventDefault();var f=this;msg(f);busy(f,true);
-    var r=await sb.auth.resetPasswordForEmail($("fgEmail").value.trim(),{redirectTo:PORTAL});
+    var email=$("fgEmail").value.trim();
+    var done="If an account exists for this email, a reset link is on its way. Check your inbox and spam folder.";
+    try{
+      var resp=await fetch("/api/portal-reset",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:email})});
+      if(resp.ok){busy(f,false);return msg(f,"",done);}
+      // 503/erro do endpoint: cai no fluxo antigo (mailer do Supabase) para não travar a recuperação
+    }catch(e){/* rede: tenta o fluxo antigo */}
+    var r=await sb.auth.resetPasswordForEmail(email,{redirectTo:PORTAL});
     busy(f,false);
     if(r.error)return msg(f,r.error.message);
-    msg(f,"","If an account exists for this email, a reset link is on its way. Check your inbox and spam folder.");
+    msg(f,"",done);
   });
 
   $("vNewpass").addEventListener("submit",async function(ev){
