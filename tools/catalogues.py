@@ -591,8 +591,18 @@ def cmd_images(ref):
         dims = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", src], capture_output=True, text=True).stdout
         w, h = [int(x) for x in re.findall(r"pixel(?:Width|Height): (\d+)", dims)]
         x, y, cw, ch = crop
-        subprocess.run(["sips", "-s", "format", "jpeg", "-c", str(int(ch * h)), str(int(cw * w)),
-                        "--cropOffset", str(int(y * h)), str(int(x * w)), src, "--out", local], capture_output=True, check=True)
+        ph, pw, top, left = int(ch * h), int(cw * w), int(y * h), int(x * w)
+        if top == 0 and left == 0:
+            # o sips ignora o offset 0 0 e corta pelo centro: desloca 1 px no lado em que sobra imagem
+            if ph < h:
+                top = 1
+            elif pw < w:
+                left = 1
+        if top and pw >= w and top + ph >= h:
+            # largura total encostando na borda de baixo: o sips devolve a foto inteira; tira 1 px da altura
+            ph = h - top - 1
+        subprocess.run(["sips", "-s", "format", "jpeg", "-c", str(ph), str(pw),
+                        "--cropOffset", str(top), str(left), src, "--out", local], capture_output=True, check=True)
 
     sent, done, missing = 0, {}, []
 
