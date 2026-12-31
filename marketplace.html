@@ -366,6 +366,17 @@ footer p{margin:.4rem 0 0}
   var SUPABASE_URL="https://fwlgkmtttaelntnibifd.supabase.co";
   var SUPABASE_ANON_KEY="sb_publishable_rOCe8m9bS5WTyUhS59fsQA_FEoMGE4C"; // publishable: só lê o que as regras do banco liberam
   var IMG=SUPABASE_URL+"/storage/v1/object/public/product-images/";
+  // Redimensionamento no servidor (Supabase Image Transformation): entrega versões leves em WebP.
+  var IMGT=SUPABASE_URL+"/storage/v1/render/image/public/product-images/";
+  // Reescreve um src do bucket para a versão redimensionada; deixa passar imagens que não são do bucket
+  // (ilustrações genéricas locais). w = largura máxima em px.
+  function thumbSrc(src,w){return (src&&src.indexOf(IMG)===0)?IMGT+src.slice(IMG.length)+"?width="+w+"&quality=60":src;}
+  // <img> já com a versão leve; se o redimensionamento falhar, cai na foto original uma vez (sem quebrar).
+  function pimg(src,w,attrs){
+    var t=thumbSrc(src,w),e=h("img",Object.assign({src:t,loading:"lazy",decoding:"async"},attrs||{}));
+    if(t!==src)e.addEventListener("error",function on(){e.removeEventListener("error",on);e.src=src;});
+    return e;
+  }
   var SITE="https://www.indiabrasil.com.br", BASE="/marketplace";
   var COLS="id,name,name_pt,category,image_path,price_min,price_max,currency,price_unit,moq,variant_count,supplier_id,reference,code,created_at,specs";
   function pname(p){return (p.name_pt&&p.name_pt.trim())?p.name_pt:p.name;}
@@ -522,7 +533,7 @@ footer p{margin:.4rem 0 0}
   function subByKey(g,k){if(!g)return null;for(var i=0;i<g.subs.length;i++)if(g.subs[i].k===k)return g.subs[i];return null;}
   // Imagem de capa de uma categoria: foto de um produto dela ou, sem foto, a imagem genérica do tipo
   function coverEl(g){
-    if(g.img)return h("img",{src:IMG+g.img,alt:"",loading:"lazy"});
+    if(g.img)return pimg(IMG+g.img,400,{alt:""});
     var t=window.GENERIC&&GENERIC.byKey[g.icon||"generico"];
     return t?h("img",{src:GENERIC.src(t),alt:"",loading:"lazy",class:"gen"}):placeholderEl(g.label,"generic");
   }
@@ -582,7 +593,7 @@ footer p{margin:.4rem 0 0}
     var add=h("button",{class:"add",type:"button",title:"Adicionar à lista de cotação","aria-label":"Adicionar "+p.name+" à lista de cotação","aria-pressed":on?"true":"false",onclick:function(){toggleList(p,add);}},on?"✓":"+");
     var el=h("div",{class:"card","data-pid":p.id},[
       h("a",{href:productUrl(p)},[
-        h("div",{class:"ph"},[im.src?h("img",{src:im.src,alt:p.name,loading:"lazy",class:im.generic?"gen":null}):im.placeholder?placeholderEl(im.cat,im.group):null,
+        h("div",{class:"ph"},[im.src?pimg(im.src,400,{alt:p.name,class:im.generic?"gen":null}):im.placeholder?placeholderEl(im.cat,im.group):null,
           im.illus?h("span",{class:"illus-tag"},"Ilustrativa"):null,
           h("div",{class:"badges"},[s&&s.verified?h("span",{class:"badge v"},"✓ Verificado"):null,tg.slice(0,s&&s.verified?1:2).map(function(t){return h("span",{class:"badge"+(/amostra/i.test(t)?" o":"")},t);})])]),
         h("div",{class:"bd"},[
@@ -698,7 +709,7 @@ footer p{margin:.4rem 0 0}
       v.appendChild(h("div",{class:"sec"},h("h2",null,"Fornecedores em destaque")));
       v.appendChild(h("div",{class:"sups"},top.map(function(id){var s=sups[id],ps=bySup[id];
         return h("a",{class:"sup",href:BASE+"/fornecedor/"+id},[
-          h("div",{class:"mos"},ps.slice(0,3).map(function(p){var mi=imgFor(p);return mi.src?h("img",{src:mi.src,alt:"",loading:"lazy",class:mi.generic?"gen":null}):placeholderEl(mi.cat,mi.group);})),
+          h("div",{class:"mos"},ps.slice(0,3).map(function(p){var mi=imgFor(p);return mi.src?pimg(mi.src,200,{alt:"",class:mi.generic?"gen":null}):placeholderEl(mi.cat,mi.group);})),
           h("div",null,[h("h3",null,supLabel(s.reference)),h("p",null,[s.verified?h("span",{class:"ver"},"✓ Verificado · "):null,(s.state?s.state+", ":"")+"Índia",years(s)?" · "+years(s)+" de mercado":""]),
             h("p",null,ps.length+" produtos · "+uniq(ps.map(function(p){return catParent(p.category).label;})).slice(0,2).join(", "))])
         ]);})));
@@ -828,13 +839,13 @@ footer p{margin:.4rem 0 0}
     function pick(o,b){var i=chosen.indexOf(o);if(i>-1)chosen.splice(i,1);else chosen.push(o);b.setAttribute("aria-pressed",i<0?"true":"false");}
     var mainImg=null,vcap=null,curSrc=im.src;
     function show(src,cap,b){   // troca a foto grande pela da variação escolhida
-      if(!mainImg)return;curSrc=src;mainImg.src=src;mainImg.alt=cap;vcap.textContent=cap;vcap.hidden=false;
+      if(!mainImg)return;curSrc=src;mainImg.src=thumbSrc(src,900);mainImg.alt=cap;vcap.textContent=cap;vcap.hidden=false;
       [].forEach.call(b.parentNode.children,function(x){x.classList.toggle("cur",x===b);});
       // no celular a foto grande fica fora da tela: abre ampliada
       var r=mainImg.getBoundingClientRect();if(r.bottom<60||r.top>innerHeight-60)zoom(src);
     }
     var optBox=vpics.length?h("div",{class:"vopts"},vpics.map(function(x){var o=optOf(x),src=IMG+x.image,b=h("button",{type:"button","aria-pressed":"false",title:o,
-        onclick:function(){pick(o,b);show(src,o,b);}},[h("img",{src:src,alt:o,loading:"lazy"}),h("span",null,o)]);return b;}))
+        onclick:function(){pick(o,b);show(src,o,b);}},[pimg(src,160,{alt:o}),h("span",null,o)]);return b;}))
       :opts.length?h("div",{class:"opts"},opts.slice(0,40).map(function(o){var b=h("button",{type:"button","aria-pressed":"false",onclick:function(){pick(o,b);}},o);return b;})):null;
 
     // Faixas de preço por quantidade (estilo Alibaba) + estimativa ao digitar a quantidade
@@ -873,7 +884,7 @@ footer p{margin:.4rem 0 0}
     var addBtn=h("button",{class:"btn btn-ghost",type:"button","aria-pressed":inList(p.id)?"true":"false",style:"width:100%",onclick:function(){toggleList(p,addBtn,true);}},inList(p.id)?"✓ Na lista de cotação":"+ Lista de cotação");
 
     v.appendChild(h("div",{class:"crumbs"},[h("a",{href:BASE},"Marketplace")," › ",p.category?h("a",{href:BASE+"/busca?grp="+catParent(p.category).k},catParent(p.category).label):"Produtos",p.category?[" › ",h("a",{href:BASE+"/busca?grp="+catParent(p.category).k+"&sub="+TAXONOMY.subOf(p).k},TAXONOMY.subOf(p).label)]:null," › ",pname(p)]));
-    var img=im.src?h("img",{src:im.src,alt:p.name}):im.placeholder?placeholderEl(im.cat,im.group):null;
+    var img=im.src?pimg(im.src,900,{alt:p.name,loading:"eager"}):im.placeholder?placeholderEl(im.cat,im.group):null;
     if(im.src)mainImg=img;vcap=h("p",{class:"vcap",hidden:true});
     v.appendChild(h("div",{class:"pd"},[
       h("div",{class:"gallery"},[h("div",{class:"main"+(im.src&&!im.generic?"":" nozoom"),onclick:function(){if(im.src&&!im.generic)zoom(curSrc);}},img),vpics.length?vcap:null,
