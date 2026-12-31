@@ -786,13 +786,15 @@ footer p{margin:.4rem 0 0}
     var offset=0,total=0;
     async function nextPage(){
       if(useRpc){
-        var rr=await sb.rpc("marketplace_search",{p_q:q,p_cat:cat||null,p_cats:cat?null:(gs||null),
-          p_price:price,p_verified:verif,p_forms:formArg,p_forms_exclude:formExclude,p_sort:sort,p_limit:PAGE,p_offset:offset});
-        if(rr.error)throw rr.error;
-        var d=rr.data||{},rows=d.rows||[];
-        if(offset===0)total=d.total||0;
-        offset+=rows.length;
-        return refine(rows);
+        try{
+          var rr=await sb.rpc("marketplace_search",{p_q:q,p_cat:cat||null,p_cats:cat?null:(gs||null),
+            p_price:price,p_verified:verif,p_forms:formArg,p_forms_exclude:formExclude,p_sort:sort,p_limit:PAGE,p_offset:offset});
+          if(rr.error)throw rr.error;
+          var d=rr.data||{},rows=d.rows||[];
+          if(offset===0)total=d.total||0;
+          offset+=rows.length;
+          return refine(rows);
+        }catch(e){console.error("marketplace_search falhou, usando fallback",e&&e.message);useRpc=false;} // cai no PostgREST abaixo
       }
       var r=await build(offset===0).range(offset,offset+PAGE-1);
       if(r.error)throw r.error;
