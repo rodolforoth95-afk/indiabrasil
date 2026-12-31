@@ -38,8 +38,15 @@ create trigger products_search_tsv_trg
   on public.products
   for each row execute function public.products_search_tsv();
 
--- Preenche as linhas que já existem (dispara a trigger em todas).
-update public.products set search_tsv = null;
+-- Preenche as linhas que já existem. Calcula direto (NÃO via trigger: a trigger só dispara quando
+-- se altera name/name_pt/search_terms/category/code/description, não a própria search_tsv).
+update public.products set search_tsv =
+  setweight(to_tsvector('portuguese', extensions.unaccent(coalesce(name_pt,''))),      'A') ||
+  setweight(to_tsvector('portuguese', extensions.unaccent(coalesce(name,''))),         'A') ||
+  setweight(to_tsvector('portuguese', extensions.unaccent(coalesce(search_terms,''))), 'B') ||
+  setweight(to_tsvector('portuguese', extensions.unaccent(coalesce(category,''))),     'B') ||
+  setweight(to_tsvector('simple',     extensions.unaccent(coalesce(code,''))),         'B') ||
+  setweight(to_tsvector('portuguese', extensions.unaccent(coalesce(description,''))),  'C');
 
 -- Índice GIN: é ele que torna a busca por palavra rápida.
 create index if not exists products_search_tsv_idx on public.products using gin (search_tsv);
