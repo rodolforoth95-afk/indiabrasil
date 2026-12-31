@@ -383,7 +383,14 @@ footer p{margin:.4rem 0 0}
   // Mesma sessão da área do comprador (/comprador): se a pessoa entrou lá, o topo mostra "Olá, …"
   var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{storageKey:"ib-buyer-auth"}});
   var $=function(id){return document.getElementById(id);};
-  var cats=null, supCache={}, FTS=null;
+  var cats=null, supCache={}, FTS=null, SRPC=null;
+  // A função de busca por relevância (marketplace_search) existe no banco? Testa uma vez; se não, usa o
+  // caminho PostgREST (ordem alfabética).
+  async function searchRpcReady(){
+    if(SRPC!=null)return SRPC;
+    try{var r=await sb.rpc("marketplace_search",{p_limit:1});SRPC=!r.error;}catch(e){SRPC=false;}
+    return SRPC;
+  }
   // Tira acentos p/ casar com a coluna de busca (que é guardada sem acento). "chá" -> "cha".
   function unaccent(s){return (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
   // A busca full-text (coluna products.search_tsv) existe no banco? Testa uma vez; se não, usa ILIKE.
@@ -746,8 +753,13 @@ footer p{margin:.4rem 0 0}
     seo(title+" | India Brasil","Produtos de fabricantes indianos verificados. Peça orçamento e amostra sem custo.",BASE+"/busca"+(cat?"?cat="+encodeURIComponent(cat):grp?"?grp="+grp+(subk?"&sub="+subk:""):""));
     if(q)track("search",{query:q.slice(0,200)});
     var words=q.split(/\s+/).filter(Boolean);
-    // Busca full-text por índice (rápida, ignora acento) quando a coluna existe; senão, ILIKE antigo.
-    var useFts=words.length?await ftsReady():false, qUn=unaccent(q);
+    // 1ª opção: função marketplace_search (ordena por RELEVÂNCIA + filtros + paginação no banco).
+    var useRpc=await searchRpcReady();
+    // Senão: full-text por índice (rápida, ignora acento) quando a coluna existe; senão, ILIKE antigo.
+    var useFts=(!useRpc&&words.length)?await ftsReady():false, qUn=unaccent(q);
+    // Forma (Medicamentos) para a RPC: lista de tipos de generic_image, ou "Outros" = fora da lista.
+    var formArg=null,formExclude=false;
+    if(S&&S.form){ if(Array.isArray(S.form)){formArg=S.form;} else {formArg=TAXONOMY.knownFormTypes();formExclude=true;} }
     // Consulta PAGINADA no servidor: todos os filtros (palavras, categoria, preço, verificado e forma)
     // vão para o banco e trazemos PAGE por vez, em vez de baixar o catálogo inteiro. `.order("id")` dá
     // ordem estável para paginar. Monta uma consulta NOVA a cada chamada (ela é consumida ao executar).
@@ -773,6 +785,15 @@ footer p{margin:.4rem 0 0}
     function refine(rows){if(!own&&!sample)return rows;return rows.filter(function(p){var t=tags(p).join(" ");return (!own||/marca própria/i.test(t))&&(!sample||/amostra/i.test(t));});}
     var offset=0,total=0;
     async function nextPage(){
+      if(useRpc){
+        var rr=await sb.rpc("marketplace_search",{p_q:q,p_cat:cat||null,p_cats:cat?null:(gs||null),
+          p_price:price,p_verified:verif,p_forms:formArg,p_forms_exclude:formExclude,p_sort:sort,p_limit:PAGE,p_offset:offset});
+        if(rr.error)throw rr.error;
+        var d=rr.data||{},rows=d.rows||[];
+        if(offset===0)total=d.total||0;
+        offset+=rows.length;
+        return refine(rows);
+      }
       var r=await build(offset===0).range(offset,offset+PAGE-1);
       if(r.error)throw r.error;
       if(offset===0)total=(r.count!=null)?r.count:(r.data?r.data.length:0);
@@ -796,7 +817,7 @@ footer p{margin:.4rem 0 0}
       h("hr"),h("h3",null,"Fornecedor"),checkbox("ver","Somente verificados"),
       h("hr"),h("h3",null,"Condições"),checkbox("preco","Com preço de referência"),checkbox("marca","Aceita marca própria"),checkbox("amostra","Amostra grátis")
     ]);
-    var ord=h("select",{"aria-label":"Ordenar"},[h("option",{value:"rel"},"Ordem alfabética"),h("option",{value:"preco"},"Menor preço"),h("option",{value:"novo"},"Mais recentes")]);
+    var ord=h("select",{"aria-label":"Ordenar"},[h("option",{value:"rel"},"Mais relevantes"),h("option",{value:"preco"},"Menor preço"),h("option",{value:"novo"},"Mais recentes")]);
     ord.value=sort;ord.addEventListener("change",function(){nav(link({ordem:ord.value==="rel"?"":ord.value}));});
     var grid,empty=!total;
     if(empty){grid=h("div",{class:"empty"},h("p",{style:"margin:0"},"Nenhum produto encontrado com esses filtros."));grid.appendChild(inlineRfq(q));}
