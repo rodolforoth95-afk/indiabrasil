@@ -383,7 +383,16 @@ footer p{margin:.4rem 0 0}
   // Mesma sessão da área do comprador (/comprador): se a pessoa entrou lá, o topo mostra "Olá, …"
   var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{storageKey:"ib-buyer-auth"}});
   var $=function(id){return document.getElementById(id);};
-  var cats=null, supCache={};
+  var cats=null, supCache={}, FTS=null;
+  // Tira acentos p/ casar com a coluna de busca (que é guardada sem acento). "chá" -> "cha".
+  function unaccent(s){return (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
+  // A busca full-text (coluna products.search_tsv) existe no banco? Testa uma vez; se não, usa ILIKE.
+  async function ftsReady(){
+    if(FTS!=null)return FTS;
+    try{var r=await sb.from("products").select("id").textSearch("search_tsv","teste",{type:"websearch",config:"portuguese"}).limit(1);FTS=!r.error;}
+    catch(e){FTS=false;}
+    return FTS;
+  }
 
   function h(tag,attrs,kids){
     var e=document.createElement(tag);
@@ -737,6 +746,8 @@ footer p{margin:.4rem 0 0}
     seo(title+" | India Brasil","Produtos de fabricantes indianos verificados. Peça orçamento e amostra sem custo.",BASE+"/busca"+(cat?"?cat="+encodeURIComponent(cat):grp?"?grp="+grp+(subk?"&sub="+subk:""):""));
     if(q)track("search",{query:q.slice(0,200)});
     var words=q.split(/\s+/).filter(Boolean);
+    // Busca full-text por índice (rápida, ignora acento) quando a coluna existe; senão, ILIKE antigo.
+    var useFts=words.length?await ftsReady():false, qUn=unaccent(q);
     // Consulta PAGINADA no servidor: todos os filtros (palavras, categoria, preço, verificado e forma)
     // vão para o banco e trazemos PAGE por vez, em vez de baixar o catálogo inteiro. `.order("id")` dá
     // ordem estável para paginar. Monta uma consulta NOVA a cada chamada (ela é consumida ao executar).
@@ -745,7 +756,10 @@ footer p{margin:.4rem 0 0}
       var sel=COLS+(verif?",sup:marketplace_suppliers!inner(verified)":"");
       var x=sb.from("products").select(sel,count?{count:"exact"}:undefined).eq("published",true);
       // Cada palavra precisa aparecer em algum campo (nome, categoria, descrição ou código)
-      words.forEach(function(w){x=x.or(["name","name_pt","category","description","search_terms","code"].map(function(c){return c+".ilike.*"+w+"*";}).join(","));});
+      if(words.length){
+        if(useFts)x=x.textSearch("search_tsv",qUn,{type:"websearch",config:"portuguese"});
+        else words.forEach(function(w){x=x.or(["name","name_pt","category","description","search_terms","code"].map(function(c){return c+".ilike.*"+w+"*";}).join(","));});
+      }
       if(cat)x=x.eq("category",cat);
       else if(gs)x=gs.length?x.in("category",gs):x.eq("category","__none__");
       if(price)x=x.not("price_min","is",null);
