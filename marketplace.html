@@ -466,6 +466,14 @@ footer p{margin:.4rem 0 0}
     if(ld){var s=document.createElement("script");s.type="application/ld+json";s.id="ld";s.textContent=JSON.stringify(ld);document.head.appendChild(s);}
   }
 
+  // Números da home numa chamada (RPC); fallback para os counts antigos se a função não existir.
+  async function marketplaceStats(){
+    try{var r=await sb.rpc("marketplace_stats");if(!r.error&&r.data&&r.data[0])return r.data[0];}catch(e){}
+    var c=await sb.from("products").select("id",{count:"exact",head:true}).eq("published",true);
+    var s=await sb.from("marketplace_suppliers").select("verified");
+    var list=(s&&s.data)||[];
+    return {products:(c&&c.count!=null)?c.count:null,suppliers:list.length,verified:list.filter(function(x){return x.verified;}).length};
+  }
   async function suppliers(ids){
     var need=ids.filter(function(id){return !(id in supCache);});
     if(need.length){
@@ -480,19 +488,27 @@ footer p{margin:.4rem 0 0}
   // A estrutura (categoria-mãe → subcategoria padronizada) vem de assets/js/taxonomy.js; em Medicamentos a
   // subcategoria é a forma do produto (generic_image). list = categorias do catálogo; tree = estrutura nova.
   function categories(){return cats||(cats=loadCategories());}
+  // Resumo agregado das categorias: uma só chamada ao RPC (poucos KB) em vez de baixar todo o catálogo.
+  // Se a função ainda não existir no banco (HTML no ar antes do SQL), cai no método antigo de varrer os produtos.
+  async function categoryRows(){
+    try{var r=await sb.rpc("marketplace_categories");if(!r.error&&r.data&&r.data.length)return r.data;}catch(e){}
+    try{return (await fetchAll(function(){return sb.from("products").select("category,image_path,generic_image").eq("published",true).order("id");}))
+      .map(function(x){return {category:x.category,generic_image:x.generic_image,n:1,img:x.image_path};});}
+    catch(e){return (await fetchAll(function(){return sb.from("products").select("category,image_path").eq("published",true).order("id");}))
+      .map(function(x){return {category:x.category,generic_image:null,n:1,img:x.image_path};});}
+  }
   async function loadCategories(){
-    var rows;
-    try{rows=await fetchAll(function(){return sb.from("products").select("category,image_path,generic_image").eq("published",true).order("id");});}
-    catch(e){rows=await fetchAll(function(){return sb.from("products").select("category,image_path").eq("published",true).order("id");});}
+    var rows=await categoryRows();
     var m={},tree={};
     rows.forEach(function(x){
       if(!x.category)return;
-      m[x.category]=m[x.category]||{n:0,img:x.image_path};m[x.category].n++;if(!m[x.category].img&&x.image_path)m[x.category].img=x.image_path;
-      var pa=TAXONOMY.parentOf(x.category),su=TAXONOMY.subOf(x);
+      var n=x.n||1,img=x.img||x.image_path||null;
+      m[x.category]=m[x.category]||{n:0,img:null};m[x.category].n+=n;if(!m[x.category].img&&img)m[x.category].img=img;
+      var pa=TAXONOMY.parentOf(x.category),su=TAXONOMY.subOf({category:x.category,generic_image:x.generic_image});
       var g=tree[pa.k]=tree[pa.k]||{k:pa.k,label:pa.label,icon:pa.icon,n:0,img:null,cats:[],subs:{}};
-      g.n++;if(!g.img&&x.image_path)g.img=x.image_path;if(g.cats.indexOf(x.category)<0)g.cats.push(x.category);
-      var sb_=g.subs[su.k]=g.subs[su.k]||{k:su.k,label:su.label,form:su.form||null,n:0,img:null,cats:[]};
-      sb_.n++;if(!sb_.img&&x.image_path)sb_.img=x.image_path;if(sb_.cats.indexOf(x.category)<0)sb_.cats.push(x.category);
+      g.n+=n;if(!g.img&&img)g.img=img;if(g.cats.indexOf(x.category)<0)g.cats.push(x.category);
+      var sub=g.subs[su.k]=g.subs[su.k]||{k:su.k,label:su.label,form:su.form||null,n:0,img:null,cats:[]};
+      sub.n+=n;if(!sub.img&&img)sub.img=img;if(sub.cats.indexOf(x.category)<0)sub.cats.push(x.category);
     });
     var list=Object.keys(m).sort(function(a,b){return m[b].n-m[a].n||a.localeCompare(b);}).map(function(k){return {name:k,n:m[k].n,img:m[k].img};});
     TREE=Object.keys(tree).map(function(k){var g=tree[k];g.subs=Object.keys(g.subs).map(function(s){return g.subs[s];}).sort(function(a,b){return b.n-a.n||a.label.localeCompare(b.label);});return g;})
@@ -629,11 +645,9 @@ footer p{margin:.4rem 0 0}
     var prods=all.data,c=await categories(),pg=await parentGroups();
     // Totais reais do banco (os 400 produtos carregados são só para exibição; a API corta em 1000 linhas,
     // então não dá para contar fornecedores a partir dos produtos — contamos a vitrine direto).
-    var cnt=await sb.from("products").select("id",{count:"exact",head:true}).eq("published",true);
-    var totalProds=(cnt&&cnt.count!=null)?cnt.count:prods.length;
-    var supCnt=await sb.from("marketplace_suppliers").select("verified");
-    var supList=(supCnt&&supCnt.data)||[];
-    var nSup=supList.length,nVer=supList.filter(function(x){return x.verified;}).length;
+    var st=await marketplaceStats();
+    var totalProds=(st.products!=null)?st.products:prods.length;
+    var nSup=st.suppliers||0,nVer=st.verified||0;
     var sups=await suppliers(uniq(prods.map(function(p){return p.supplier_id;})));
 
     var form=h("form",{class:"search",role:"search"},[h("input",{type:"search",placeholder:"O que você quer importar da Índia?","aria-label":"Buscar produtos"}),h("button",{type:"submit"},"Buscar")]);
@@ -712,24 +726,35 @@ footer p{margin:.4rem 0 0}
     seo(title+" | India Brasil","Produtos de fabricantes indianos verificados. Peça orçamento e amostra sem custo.",BASE+"/busca"+(cat?"?cat="+encodeURIComponent(cat):grp?"?grp="+grp+(subk?"&sub="+subk:""):""));
     if(q)track("search",{query:q.slice(0,200)});
     var words=q.split(/\s+/).filter(Boolean);
-    // Monta uma consulta NOVA a cada página (ela é consumida ao executar). `.order("id")` dá ordem estável para paginar.
-    function build(){
-      var x=sb.from("products").select(COLS).eq("published",true);
+    // Consulta PAGINADA no servidor: todos os filtros (palavras, categoria, preço, verificado e forma)
+    // vão para o banco e trazemos PAGE por vez, em vez de baixar o catálogo inteiro. `.order("id")` dá
+    // ordem estável para paginar. Monta uma consulta NOVA a cada chamada (ela é consumida ao executar).
+    var PAGE=36, FORM_TYPES=TAXONOMY.knownFormTypes();
+    function build(count){
+      var sel=COLS+(verif?",sup:marketplace_suppliers!inner(verified)":"");
+      var x=sb.from("products").select(sel,count?{count:"exact"}:undefined).eq("published",true);
       // Cada palavra precisa aparecer em algum campo (nome, categoria, descrição ou código)
       words.forEach(function(w){x=x.or(["name","name_pt","category","description","search_terms","code"].map(function(c){return c+".ilike.*"+w+"*";}).join(","));});
       if(cat)x=x.eq("category",cat);
       else if(gs)x=gs.length?x.in("category",gs):x.eq("category","__none__");
       if(price)x=x.not("price_min","is",null);
+      if(verif)x=x.eq("sup.verified",true);
+      if(S&&S.form)x=Array.isArray(S.form)?x.in("generic_image",S.form):x.not("generic_image","in","("+FORM_TYPES.join(",")+")"); // forma (Medicamentos)
       x=sort==="novo"?x.order("created_at",{ascending:false}):sort==="preco"?x.order("price_min",{ascending:true,nullsFirst:false}):x.order("name");
       return x.order("id");
     }
-    var all=await fetchAll(build);
-    var sups=await suppliers(uniq(all.map(function(p){return p.supplier_id;})));
-    var list=all.filter(function(p){
-      if(S&&S.form&&TAXONOMY.subOf(p).k!==S.k)return false;   // forma (Medicamentos)
-      var t=tags(p).join(" ");
-      return (!verif||(sups[p.supplier_id]&&sups[p.supplier_id].verified))&&(!own||/marca própria/i.test(t))&&(!sample||/amostra/i.test(t));
-    });
+    // Refino que ainda roda no cliente (marca própria/amostra, de specs._tags): hoje sem dados, não remove
+    // nada; mantido para não mudar o comportamento caso passe a existir.
+    function refine(rows){if(!own&&!sample)return rows;return rows.filter(function(p){var t=tags(p).join(" ");return (!own||/marca própria/i.test(t))&&(!sample||/amostra/i.test(t));});}
+    var offset=0,total=0;
+    async function nextPage(){
+      var r=await build(offset===0).range(offset,offset+PAGE-1);
+      if(r.error)throw r.error;
+      if(offset===0)total=(r.count!=null)?r.count:(r.data?r.data.length:0);
+      offset+=(r.data||[]).length;
+      return refine(r.data||[]);
+    }
+    var first=await nextPage();
 
     var c=await categories(),pg=await parentGroups(),activeK=cat?catParent(cat).k:grp;
     function link(over){var p=new URLSearchParams(params);Object.keys(over).forEach(function(k){if(over[k])p.set(k,over[k]);else p.delete(k);});var s=p.toString();return BASE+"/busca"+(s?"?"+s:"");}
@@ -748,12 +773,34 @@ footer p{margin:.4rem 0 0}
     ]);
     var ord=h("select",{"aria-label":"Ordenar"},[h("option",{value:"rel"},"Ordem alfabética"),h("option",{value:"preco"},"Menor preço"),h("option",{value:"novo"},"Mais recentes")]);
     ord.value=sort;ord.addEventListener("change",function(){nav(link({ordem:ord.value==="rel"?"":ord.value}));});
-    var grid=list.length?await cards(list):h("div",{class:"empty"},h("p",{style:"margin:0"},"Nenhum produto encontrado com esses filtros."));
-    // Depois de 8 resultados, um convite ao pedido sob medida no meio da grade
-    if(list.length>8)grid.insertBefore(inlineRfq(q),grid.children[8]);else grid.appendChild(inlineRfq(q));
+    var grid,empty=!total;
+    if(empty){grid=h("div",{class:"empty"},h("p",{style:"margin:0"},"Nenhum produto encontrado com esses filtros."));grid.appendChild(inlineRfq(q));}
+    else{
+      grid=h("div",{class:"grid"});
+      var inserted=false,added=0;
+      var render=async function(rows){
+        if(!rows.length)return;
+        var frag=await cards(rows);               // div.grid com os cartões da página
+        while(frag.firstChild)grid.appendChild(frag.firstChild);
+        added+=rows.length;
+        // Depois de 8 resultados, um convite ao pedido sob medida no meio da grade (uma vez só)
+        if(!inserted&&added>8){grid.insertBefore(inlineRfq(q),grid.children[8]);inserted=true;}
+      };
+      await render(first);
+      if(!inserted){grid.appendChild(inlineRfq(q));inserted=true;}
+    }
+    // Botão "Carregar mais": busca a próxima página no servidor e acrescenta os cartões
+    var more=h("button",{class:"btn btn-ghost",type:"button",style:"margin:1.2rem auto 0;display:block"},"Carregar mais produtos");
+    function syncMore(){more.style.display=(!empty&&offset<total)?"block":"none";}
+    more.addEventListener("click",async function(){
+      more.disabled=true;var old=more.textContent;more.textContent="Carregando…";
+      try{var rows=await nextPage();await render(rows);}catch(e){console.error(e);}
+      more.disabled=false;more.textContent=old;syncMore();
+    });
+    syncMore();
     v.appendChild(h("div",{class:"results"},[aside,h("section",null,[
-      h("div",{class:"rhead"},[h("div",null,[h("h1",{style:"font-size:1.35rem;margin:0"},heading),h("div",{class:"muted"},list.length+" produto"+(list.length===1?"":"s"))]),ord]),
-      grid
+      h("div",{class:"rhead"},[h("div",null,[h("h1",{style:"font-size:1.35rem;margin:0"},heading),h("div",{class:"muted"},num(total)+" produto"+(total===1?"":"s"))]),ord]),
+      grid,more
     ])]));
   }
 
